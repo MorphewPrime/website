@@ -241,6 +241,7 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
         <div>
           <h3>3D view</h3>
           <p><b>Drag a point up / down</b> set its height</p>
+          <p><b>Arrows</b> on the selection: move along X / Y / Z · <b>squares</b>: move on that plane (the flat one moves it around like 2D)</p>
           <p><b>Ctrl</b> while dragging: snap to 0.5 · <b>Shift</b>: fine</p>
           <p><b>Drag empty space</b> orbit</p>
           <p><b>Right-drag</b> pan · <b>scroll</b> zoom</p>
@@ -5575,7 +5576,7 @@ function step() {
   // damped Gauss-Newton direction per point, then backtrack until the penalty actually drops
   const dir = new Float64Array(2 * n);
   for (let i = 0; i < n; i++) {
-    if (PIN[i] || (drag && drag.type === 'point' && drag.idx === i)) continue;
+    if (PIN[i] || (drag && ((drag.type === 'point' && drag.idx === i) || (drag.type === 'gizmo' && drag.moved && sel.has(i))))) continue;
     const h = H[i] + 2 * ALPHA + DAMP;
     let dx = -(gP[2 * i] + 2 * ALPHA * (P[i].x - A[i].x)) / h, dy = -(gP[2 * i + 1] + 2 * ALPHA * (P[i].y - A[i].y)) / h;
     const m = Math.hypot(dx, dy); if (m > CAP) { dx *= CAP / m; dy *= CAP / m; }
@@ -6572,15 +6573,128 @@ function overlay3d(w, h) {
   }
   for (let i = 0; i < n; i++) if (node3[i]) drawNode(node3[i][0], node3[i][1], i);
   drawHeightLabels(i => node3[i] || [-99, -99]);
+  drawGizmo(w, h);
 }
 function hit3(sx, sy) {
   let best = -1, bd = 10;
   for (let i = 0; i < node3.length; i++) { const p = node3[i]; if (!p) continue; const d = Math.hypot(p[0] - sx, p[1] - sy); if (d < bd) { bd = d; best = i; } }
   return best;
 }
+// ------------------------------------------------------------------ 3D move gizmo
+// With points selected in the 3D view, a gizmo sits in the middle of them: its arrows drag the points along X (red),
+// Y (green) or Z, their height (blue); the squares between two arrows drag them on that plane (the blue one lies
+// flat, so it moves them around like dragging in the 2D view). Ctrl snaps the move to 0.5 BU, Shift moves 5x finer.
+// The arrows stay the same size on screen; one pointing straight at you, or a square seen edge-on, is left out.
+const GZ = { len: 95, col: { x: '#e5484d', y: '#3fb950', z: '#4b8bff' } };
+const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, PLANE_COL = { xy: 'z', xz: 'y', yz: 'x' };
+let gizmo = null, gizmoHover = null;
+const v3 = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  unit: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; } };
+const camFwd = () => v3.unit(v3.sub([cam.tx, cam.ty, cam.tz], camEye()));
+function gizmoOrigin() { let x = 0, y = 0, z = 0; for (const i of sel) { x += P[i].x; y += P[i].y; z += zc[i] || 0; } const k = sel.size || 1; return [x / k, y / k, z / k]; }
+// the line of sight through a screen point: from the eye e, along v (the same camera as camMatrix)
+function camRay(sx, sy, w, h) {
+  const e = camEye(), f = camFwd(), r = v3.unit([f[1], -f[0], 0]), u = v3.cross(r, f);
+  const q = 1 / Math.tan(25 * Math.PI / 180), a = w / Math.max(1, h), xv = (2 * sx / w - 1) * a / q, yv = (1 - 2 * sy / h) / q;
+  return { e, v: v3.add(v3.add(v3.mul(r, xv), v3.mul(u, yv)), f) };
+}
+// how far along the line o + t d the line of sight passes closest (null when they run the same way)
+function axisParam(o, d, ray) {
+  const w0 = v3.sub(o, ray.e), a = v3.dot(d, d), b = v3.dot(d, ray.v), c = v3.dot(ray.v, ray.v);
+  const den = a * c - b * b; if (den < 1e-6 * a * c) return null;
+  return (b * v3.dot(ray.v, w0) - c * v3.dot(d, w0)) / den;
+}
+// where the line of sight meets the plane through o with normal n (null when it runs along it)
+function planeHit(o, n, ray) {
+  const dn = v3.dot(n, ray.v); if (Math.abs(dn) < 1e-6) return null;
+  const s = v3.dot(n, v3.sub(o, ray.e)) / dn; return s > 0 ? v3.add(ray.e, v3.mul(ray.v, s)) : null;
+}
+function drawGizmo(w, h) {
+  gizmo = null;
+  if (!sel.size || mode !== 'edit' || drive.on || P.length < 4) return;
+  const o = drag && drag.type === 'gizmo' && drag.moved ? drag.o.map((v, k) => v + drag.D[k]) : gizmoOrigin();
+  const o2 = project(o[0], o[1], o[2], w, h), f = camFwd(), depth = v3.dot(f, v3.sub(o, camEye()));
+  if (!o2 || depth <= 0.1) return;
+  const L = GZ.len * 2 * depth / (h * (1 / Math.tan(25 * Math.PI / 180))), g = { o, L, o2, axes: {}, planes: {} };
+  const at = (...ts) => { let p = o; for (let k = 0; k < ts.length; k += 2) p = v3.add(p, v3.mul(AXES[ts[k]], ts[k + 1] * L)); return project(p[0], p[1], p[2], w, h); };
+  for (const k of ['x', 'y', 'z']) {
+    const a = at(k, 0.2), b = at(k, 1);
+    if (a && b && Math.hypot(b[0] - o2[0], b[1] - o2[1]) > 22) g.axes[k] = [a, b];
+  }
+  for (const k of ['xy', 'xz', 'yz']) {
+    if (Math.abs(v3.dot(v3.cross(AXES[k[0]], AXES[k[1]]), f)) < 0.2) continue;
+    const quad = [at(k[0], 0.28, k[1], 0.28), at(k[0], 0.6, k[1], 0.28), at(k[0], 0.6, k[1], 0.6), at(k[0], 0.28, k[1], 0.6)];
+    if (quad.every(Boolean)) g.planes[k] = quad;
+  }
+  gizmo = g;
+  const active = drag && drag.type === 'gizmo' ? drag.handle : gizmoHover;
+  const tint = (k, on) => on ? alpha('#ffffff', 0.95) : GZ.col[k];
+  for (const k in g.planes) {
+    const q = g.planes[k], c = GZ.col[PLANE_COL[k]], on = active === k;
+    ctx.beginPath(); q.forEach((p, m) => m ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+    ctx.fillStyle = alpha(c, on ? 0.75 : 0.35); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = on ? '#fff' : c; ctx.stroke();
+  }
+  ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+  for (const k in g.axes) {
+    const [a, b] = g.axes[k], on = active === k, c = tint(k, on);
+    const ux = (b[0] - a[0]) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1), uy = (b[1] - a[1]) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+    ctx.strokeStyle = c; ctx.lineWidth = on ? 4 : 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0] - ux * 8, b[1] - uy * 8); ctx.stroke();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(b[0] + ux * 4, b[1] + uy * 4);
+    ctx.lineTo(b[0] - ux * 10 - uy * 6, b[1] - uy * 10 + ux * 6); ctx.lineTo(b[0] - ux * 10 + uy * 6, b[1] - uy * 10 - ux * 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = GZ.col[k]; ctx.fillText(k.toUpperCase(), b[0] + ux * 14, b[1] + uy * 14 + 4);
+  }
+  ctx.textAlign = 'left';
+  if (sel.size > 1) { ctx.fillStyle = '#fff'; ctx.strokeStyle = colors.canvas; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(o2[0], o2[1], 3.5, 0, 7); ctx.fill(); ctx.stroke(); }   // the middle of the selection
+}
+function gizmoHit(sx, sy) {
+  if (!gizmo || Math.hypot(sx - gizmo.o2[0], sy - gizmo.o2[1]) < 9) return null;      // the middle: the point itself
+  let best = null, bd = 8;
+  for (const k in gizmo.axes) {
+    const [a, b] = gizmo.axes[k], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1.08, ((sx - a[0]) * dx + (sy - a[1]) * dy) / l2)), d = Math.hypot(a[0] + t * dx - sx, a[1] + t * dy - sy);
+    if (d < bd) { bd = d; best = k; }
+  }
+  if (best) return best;
+  for (const k in gizmo.planes) {
+    const q = gizmo.planes[k]; let inside = false;
+    for (let m = 0, n = q.length - 1; m < q.length; n = m++)
+      if ((q[m][1] > sy) !== (q[n][1] > sy) && sx < q[m][0] + (sy - q[m][1]) * (q[n][0] - q[m][0]) / (q[n][1] - q[m][1])) inside = !inside;
+    if (inside) return k;
+  }
+  return null;
+}
+// where the pointer is on the dragged handle's line or plane (world)
+function gizmoGrab(handle, o, sx, sy) {
+  const ray = camRay(sx, sy, cv.clientWidth, cv.clientHeight);
+  if (handle.length === 1) { const d = AXES[handle], t = axisParam(o, d, ray); return t === null ? null : v3.mul(d, t); }
+  const p = planeHit(o, v3.cross(AXES[handle[0]], AXES[handle[1]]), ray);
+  return p && v3.sub(p, o);
+}
+function startGizmo(handle, sx, sy) {
+  const o = gizmoOrigin(), g0 = gizmoGrab(handle, o, sx, sy);
+  if (!g0) return false;
+  drag = { type: 'gizmo', handle, sx, sy, moved: false, o, g0, D: [0, 0, 0], idx: [...sel], baseP: P.map(p => ({ ...p })), baseA: A.map(p => ({ ...p })), baseU: U.slice() };
+  cv.classList.add('grab');
+  return true;
+}
+function moveGizmo(e) {
+  if (!drag.moved) { if (!moved(e, drag)) return; pushUndo(); }
+  const g = gizmoGrab(drag.handle, drag.o, e.offsetX, e.offsetY); if (!g) return;
+  let D = v3.sub(g, drag.g0);
+  const far = 4 * Math.max(gizmo ? gizmo.L : 20, 20); if (Math.hypot(...D) > 40 * far) return;     // the line of sight nearly along the handle
+  if (e.shiftKey) D = v3.mul(D, 0.2);
+  if (e.ctrlKey || e.metaKey) D = D.map(v => Math.round(v * 2) / 2);
+  drag.D = D;
+  for (const i of drag.idx) { P[i] = { x: drag.baseP[i].x + D[0], y: drag.baseP[i].y + D[1] }; A[i] = { x: drag.baseA[i].x + D[0], y: drag.baseA[i].y + D[1] }; }
+  if (drag.handle.includes('z')) setHeights(heightsFor(k => drag.baseU[k] + D[2]), drag.baseU);
+  else wake();
+}
 function setView3d(on) {
   if (on && P.length < 4) { toast('Draw a track first'); on = false; }
-  cam.on = on;
+  cam.on = on; gizmoHover = null; gizmo = null; cv.style.cursor = '';
   $('stage').classList.toggle('v3', on); $('b2d').classList.toggle('on', !on); $('b3d').classList.toggle('on', on);
   if (on) { if (mode === 'draw') mode = 'edit'; if (!camFitted) { analyse(); fit3d(); } }
   hover = -1; syncMode(); needsRender = true; scheduleSave();
@@ -7401,7 +7515,7 @@ function syncMode() {
   cv.classList.toggle('edit', mode === 'edit');
   $('bDraw').classList.toggle('on', mode === 'draw');
   $('hint').innerHTML = cam.on
-    ? 'Click a point to select · drag it up or down to set its height · drag empty space to orbit · <kbd>?</kbd> all controls'
+    ? 'Click a point to select · drag it up or down to set its height · the arrows and squares move the selection · drag empty space to orbit · <kbd>?</kbd> all controls'
     : mode === 'draw'
     ? 'Drag a closed loop (it closes itself) · scroll to zoom · <kbd>?</kbd> all controls'
     : 'Drag points to move · click to select · double-click to add or delete · blue arrow at the start: race the other way · <kbd>?</kbd> all controls';
@@ -7487,6 +7601,8 @@ function down3(e) {
   const sx = e.offsetX, sy = e.offsetY;
   if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceDown)) { drag = { type: 'pan3', sx, sy, tx: cam.tx, ty: cam.ty, moved: false, btn: e.button }; cv.classList.add('grab'); return; }
   if (e.button !== 0) return;
+  const gh = gizmoHit(sx, sy);
+  if (gh && startGizmo(gh, sx, sy)) return;
   const i = hit3(sx, sy);
   const di = i >= 0 ? Math.hypot(node3[i][0] - sx, node3[i][1] - sy) : Infinity;
   let b = null, db = 12;
@@ -7501,7 +7617,12 @@ function down3(e) {
 }
 function move3(e) {
   const w = cv.clientWidth, h = cv.clientHeight;
-  if (!drag) { const hv = hit3(e.offsetX, e.offsetY); if (hv !== hover) { hover = hv; needsRender = true; } hoverArrow(e.offsetX, e.offsetY); return; }
+  if (!drag) {
+    const gh = gizmoHit(e.offsetX, e.offsetY);
+    if (gh !== gizmoHover) { gizmoHover = gh; cv.style.cursor = gh ? 'move' : ''; needsRender = true; }
+    const hv = gh ? -1 : hit3(e.offsetX, e.offsetY); if (hv !== hover) { hover = hv; needsRender = true; } hoverArrow(e.offsetX, e.offsetY); return;
+  }
+  if (drag.type === 'gizmo') { moveGizmo(e); return; }
   const dx = e.offsetX - drag.sx, dy = e.offsetY - drag.sy;
   if (drag.type === 'orbit') {
     moved(e, drag);
@@ -8308,7 +8429,7 @@ window.__roadSolver = { get P() { return P; }, get stats() { return stats; }, ge
   setCam: o => { Object.assign(cam, o); needsRender = true; }, setSelWidth, get W() { return W.slice(); }, packTrack, unpackTrack, applyLayout, carPose, halfWidths: () => { evaluate(); return Array.from(buf.hwR); },
   setSpacing: v => { rules.spacing = v; respace(); }, endSpacing: () => { respaceBase = null; }, pin: idx => { for (const i of idx) PIN[i] = true; },
   get PIN() { return PIN.slice(); }, get A() { return A.map(p => ({ ...p })); },
-  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, problems: () => problemList(), saveNow: () => saveNow(), clearFlips: () => { flips = []; wake(); }, get flipsList() { return flips.map(f => ({ ...f })); }, levelSel, nudgeSel, setView3d, fit3d,
+  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, problems: () => problemList(), saveNow: () => saveNow(), get gizmo() { return gizmo; }, clearFlips: () => { flips = []; wake(); }, get flipsList() { return flips.map(f => ({ ...f })); }, levelSel, nudgeSel, setView3d, fit3d,
   slopes: () => { analyse(); return Array.from(buf.slope); }, normals: () => { evaluate(); return { nx: Array.from(buf.nx), ny: Array.from(buf.ny) }; }, sampleZ: () => { analyse(); return Array.from(buf.z); },
   profile: () => { analyse(); const { s, sig, ef, z, zIdeal, uS, slope, kap } = buf; return { s: Array.from(s), sig: Array.from(sig), ef: Array.from(ef), z: Array.from(z), zIdeal: Array.from(zIdeal), uS: Array.from(uS), slope: Array.from(slope), kap: Array.from(kap) }; },
   samples: () => { evaluate(); return Array.from(buf.S); }, setPoints: pts => { pushUndo(); P = pts.map(p => ({ x: p.x, y: p.y })); A = P.map(p => ({ ...p })); PIN = pts.map(() => false); U = pts.map(p => +p.z || 0); W = pts.map(p => Math.max(0, +p.w || 0)); startU = 0; raceRev = false; rival = null; clearSel(); mode = 'edit'; syncMode(); wake(); },
