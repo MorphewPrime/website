@@ -242,6 +242,7 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
         <div>
           <h3>3D view</h3>
           <p><b>Drag a point up / down</b> set its height</p>
+          <p><b>Double-click point</b> or <kbd>Delete</kbd> (selected) delete</p>
           <p><b>Arrows</b> on the selection: move along X / Y / Z · <b>squares</b>: move on that plane (the flat one moves it around like 2D)</p>
           <p><b>Ctrl</b> while dragging: snap to 0.5 · <b>Shift</b>: fine</p>
           <p><b>Drag empty space</b> orbit</p>
@@ -249,7 +250,7 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
           <h3>Keys</h3>
           <p><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save to My tracks</p>
           <p><kbd>F</kbd> fit · <kbd>3</kbd> 2D / 3D · <kbd>?</kbd> this list</p>
-          <p><kbd>Ctrl</kbd>+<kbd>A</kbd> select all · <kbd>Esc</kbd> clear</p>
+          <p><kbd>Ctrl</kbd>+<kbd>A</kbd> select all · <kbd>Esc</kbd> clear · <kbd>Delete</kbd> delete selected</p>
           <p><kbd>PgUp</kbd> / <kbd>PgDn</kbd> raise / lower selected by 0.5</p>
           <h3>Car &amp; start line</h3>
           <p>Drag the orange car along the road to check the scale.</p>
@@ -7730,10 +7731,22 @@ function move3(e) {
   else if (drag.type === 'car') moveCarTo(e.offsetX, e.offsetY);
   else if (drag.type === 'start') moveStartTo(e.offsetX, e.offsetY);
 }
+// Delete points: the Delete key on the selection (2D or 3D) or double-clicking one. One undo step; a loop keeps 6.
+function deletePoints(idxs) {
+  const del = [...new Set(idxs)].filter(i => i >= 0 && i < P.length).sort((a, b) => b - a);
+  if (!del.length || mode !== 'edit') return false;
+  if (P.length - del.length < 6) { toast(P.length > 6 ? `A loop needs at least 6 points: you can delete up to ${P.length - 6}` : 'A loop needs at least 6 points'); return false; }
+  pushUndo();
+  for (const i of del) { P.splice(i, 1); A.splice(i, 1); PIN.splice(i, 1); U.splice(i, 1); W.splice(i, 1); if (startU > i) startU = Math.max(0, startU - 1); }
+  hover = -1; clearSel(); wake();
+  if (del.length > 1) toast(`Deleted ${del.length} points (Ctrl+Z brings them back)`);
+  return true;
+}
 cv.addEventListener('dblclick', e => {
-  if (drive.on || cam.on || mode !== 'edit' || P.length < 4) return;
+  if (drive.on || mode !== 'edit' || P.length < 4) return;
+  if (cam.on) { if (gizmoHit(e.offsetX, e.offsetY)) return; const i = hit3(e.offsetX, e.offsetY); if (i >= 0) deletePoints([i]); return; }   // 3D: delete only (adding is in 2D)
   const i = hit(e.offsetX, e.offsetY);
-  if (i >= 0) { if (P.length > 6) { pushUndo(); P.splice(i, 1); A.splice(i, 1); PIN.splice(i, 1); U.splice(i, 1); W.splice(i, 1); if (startU > i) startU = Math.max(0, startU - 1); hover = -1; clearSel(); wake(); } else toast('A loop needs at least 6 points'); return; }
+  if (i >= 0) { deletePoints([i]); return; }
   const [x, y] = s2w(e.offsetX, e.offsetY); const { M, S } = buf;
   let bj = -1, bd = Infinity;
   for (let j = 0; j < M; j++) { const d = Math.hypot(S[2 * j] - x, S[2 * j + 1] - y); if (d < bd) { bd = d; bj = j; } }
@@ -7767,6 +7780,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === '3') setView3d(!cam.on);
   else if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey) startDrive();
   else if (e.key === 'Escape') { if (!$('help').hidden) toggleHelp(false); else clearSel(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(SELECT|TEXTAREA)$/.test(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); deletePoints([...sel]); }
   else if (e.key === 'PageUp' || e.key === 'PageDown') { e.preventDefault(); nudgeSel((e.key === 'PageUp' ? 1 : -1) * (e.shiftKey ? 0.1 : 0.5)); }
 });
 window.addEventListener('keyup', e => { if (drive.on) return driveKey(e, false); if (e.code === 'Space') spaceDown = false; });
