@@ -234,6 +234,7 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
           <p><b>Double-click road</b> add a point</p>
           <p><b>Double-click point</b> delete it</p>
           <p><b>Right-click point</b> pin it (solver won't move it)</p>
+          <p><b>Greyed-out points</b> are behind / under another road (still clickable)</p>
           <p><b>Click a bridge badge</b> flip which road goes over</p>
           <p><b>Coil</b> (selected run) loops stacked up: climbs the same height every turn</p>
           <p><b>Drag empty space</b> pan · <b>scroll</b> zoom</p>
@@ -6029,8 +6030,8 @@ function fitView() {
   wake();
 }
 function hit(sx, sy) {
-  let best = -1, bd = 9;
-  for (let i = 0; i < P.length; i++) { const [x, y] = w2s(P[i].x, P[i].y); const d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; best = i; } }
+  let best = -1, bs = Infinity;
+  for (let i = 0; i < P.length; i++) { const [x, y] = w2s(P[i].x, P[i].y); const d = Math.hypot(x - sx, y - sy); if (d >= 9) continue; const sc = d + (occ[i] === 1 ? 6 : 0); if (sc < bs) { bs = sc; best = i; } }
   return best;
 }
 
@@ -6211,15 +6212,18 @@ function drawTrack() {
   ctx.stroke();
   drawCar2d();
   drawStartArrow();                  // over the car, so it's always there to click
-  for (let i = 0; i < n; i++) { const [x, y] = w2s(P[i].x, P[i].y); drawNode(x, y, i); }
+  occ = occlusion2d();
+  for (const back of [true, false]) for (let i = 0; i < n; i++) if ((occ[i] === 1) === back) { const [x, y] = w2s(P[i].x, P[i].y); drawNode(x, y, i); }
   drawHeightLabels((i) => w2s(P[i].x, P[i].y));
 }
 function drawNode(x, y, i) {
-  const r = i === hover ? 6 : 4.5, on = sel.has(i);
-  ctx.lineWidth = 1.5; ctx.strokeStyle = on ? colors.accent : colors['ctrl-stroke'];
+  const r = i === hover ? 6 : 4.5, on = sel.has(i), dim = occ[i] === 1 && i !== hover;
+  if (dim) ctx.globalAlpha = 0.5;              // behind a road: greyed out (hovered, it shows in full)
+  ctx.lineWidth = 1.5; ctx.strokeStyle = on ? colors.accent : dim ? colors.muted : colors['ctrl-stroke'];
   if (on) { ctx.fillStyle = alpha(colors.accent, 0.3); ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 7); ctx.fill(); }
   if (PIN[i]) { ctx.fillStyle = colors.accent; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); ctx.strokeRect(x - r, y - r, 2 * r, 2 * r); }
   else { ctx.fillStyle = on ? colors.accent : colors.ctrl; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.globalAlpha = 1;
 }
 // road height a distance t (BU, either way) along the road from sample j, and the road's slope at j (rise per BU)
 function zAlong(j, t) {
@@ -6375,6 +6379,80 @@ function drawHeightLabels(pos) {
   }
 }
 
+// ------------------------------------------------------------------ points hidden behind road
+// A point with another road between you and it (in 3D: road surface or wall in the line of sight; in 2D, looking down:
+// a higher road over it, like a coil's upper layers or the top of a bridge) is drawn greyed out, so you can tell which
+// road's points you're looking at. It can still be picked; where a visible point is as near the pointer, that one wins.
+// Its own stretch of road (2.5 spans either way) never counts.
+let occ = new Uint8Array(0);
+const ownRoad = (i, j) => { const M = buf.M, d = Math.abs(j - i * K); return Math.min(d, M - d) < 2.5 * K; };
+function occlusion2d() {
+  const n = P.length, out = new Uint8Array(n);
+  if (n < 4 || buf.M !== n * K || zc.length !== n) return out;
+  const { M, S, z, hwR } = buf, cell = 6, grid = new Map(), ext = rules.walls ? 0.61 : 0;
+  for (let j = 0; j < M; j++) { const k = cellKey(Math.floor(S[2 * j] / cell), Math.floor(S[2 * j + 1] / cell)); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(j); }
+  const reach = Math.ceil((hMax() + ext) / cell);
+  for (let i = 0; i < n; i++) {
+    const x = P[i].x, y = P[i].y, zi = zc[i] || 0, gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+    search: for (let ox = -reach; ox <= reach; ox++) for (let oy = -reach; oy <= reach; oy++) {
+      for (const j of grid.get(cellKey(gx + ox, gy + oy)) || []) {
+        if (z[j] <= zi + 0.3 || ownRoad(i, j)) continue;
+        if (Math.hypot(S[2 * j] - x, S[2 * j + 1] - y) < hwR[j] + ext) { out[i] = 1; break search; }
+      }
+    }
+  }
+  return out;
+}
+// 3D: each road piece's corners go on screen into a grid; for each point, the pieces whose screen box holds it are
+// tested exactly, as triangles against the line from the eye to the point
+function occlusion3d(w, h) {
+  const n = P.length, out = new Uint8Array(n);
+  if (n < 4 || buf.M !== n * K || zc.length !== n || node3.length !== n) return out;
+  const { M, S, nx, ny, z, hwR } = buf, e = camEye(), walls = !!rules.walls, cell = 24, grid = new Map();
+  const ext = walls ? 0.61 : 0, bot = walls ? -0.24 : 0, top = walls ? 0.64 : 0;
+  const corner = (j, sg, extra, dz) => { const off = sg * (hwR[j] + extra); return [S[2 * j] + nx[j] * off, S[2 * j + 1] + ny[j] * off, z[j] + dz]; };
+  const scr = new Float32Array(8 * M), okS = new Uint8Array(M);
+  for (let j = 0; j < M; j++) {
+    let m = 0, ok = 1;
+    for (const sg of [1, -1]) for (const dz of [bot, top]) {
+      const c = corner(j, sg, ext, dz), p = project(c[0], c[1], c[2], w, h);
+      if (!p) ok = 0; else { scr[8 * j + m] = p[0]; scr[8 * j + m + 1] = p[1]; }
+      m += 2;
+    }
+    okS[j] = ok;
+  }
+  for (let j = 0; j < M; j++) {
+    const k = (j + 1) % M; if (!okS[j] || !okS[k]) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of [j, k]) for (let m = 0; m < 8; m += 2) { const x = scr[8 * q + m], y = scr[8 * q + m + 1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 < 0 || y1 < 0 || x0 > w || y0 > h) continue;
+    const cx0 = Math.floor(Math.max(0, x0) / cell), cx1 = Math.floor(Math.min(w, x1) / cell), cy0 = Math.floor(Math.max(0, y0) / cell), cy1 = Math.floor(Math.min(h, y1) / cell);
+    for (let gx = cx0; gx <= cx1; gx++) for (let gy = cy0; gy <= cy1; gy++) { const key = cellKey(gx, gy); let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(j); }
+  }
+  // Moller-Trumbore: where along o + t d the line crosses triangle abc (-1: it doesn't)
+  const tri = (o, d, a, b, c) => {
+    const e1 = v3.sub(b, a), e2 = v3.sub(c, a), pv = v3.cross(d, e2), det = v3.dot(e1, pv);
+    if (Math.abs(det) < 1e-12) return -1;
+    const inv = 1 / det, tv = v3.sub(o, a), u = v3.dot(tv, pv) * inv; if (u < 0 || u > 1) return -1;
+    const qv = v3.cross(tv, e1), v = v3.dot(d, qv) * inv; if (v < 0 || u + v > 1) return -1;
+    return v3.dot(e2, qv) * inv;
+  };
+  for (let i = 0; i < n; i++) {
+    const p2 = node3[i]; if (!p2) continue;
+    const cand = grid.get(cellKey(Math.floor(p2[0] / cell), Math.floor(p2[1] / cell))); if (!cand) continue;
+    const d = v3.sub([P[i].x, P[i].y, zc[i] || 0], e), tmax = 1 - 0.4 / (Math.hypot(d[0], d[1], d[2]) || 1);
+    for (const j of cand) {
+      if (ownRoad(i, j)) continue;
+      const k = (j + 1) % M, quads = [[corner(j, 1, 0, 0), corner(k, 1, 0, 0), corner(k, -1, 0, 0), corner(j, -1, 0, 0)]];
+      if (walls) for (const sg of [1, -1]) {
+        quads.push([corner(j, sg, 0.61, bot), corner(k, sg, 0.61, bot), corner(k, sg, 0.61, top), corner(j, sg, 0.61, top)]);
+        quads.push([corner(j, sg, 0.03, top), corner(k, sg, 0.03, top), corner(k, sg, 0.61, top), corner(j, sg, 0.61, top)]);
+      }
+      if (quads.some(q => { const t1 = tri(e, d, q[0], q[1], q[2]), t2 = tri(e, d, q[0], q[2], q[3]); return (t1 > 0 && t1 < tmax) || (t2 > 0 && t2 < tmax); })) { out[i] = 1; break; }
+    }
+  }
+  return out;
+}
 // ------------------------------------------------------------------ 3D view: WebGL road with a depth buffer, points and badges drawn on top
 const glc = $('gl');
 let gl = null, glProg = null, glBuf = null, glLoc = null, camFitted = false, node3 = [];
@@ -6571,13 +6649,14 @@ function overlay3d(w, h) {
     ctx.fillStyle = okb ? colors.accent : colors.bad;
     ctx.fillText(okb ? `${b.clear.toFixed(1)}` : `too low ${b.clear.toFixed(1)}${b.capped ? ' · max here' : ''}`, p[0] + r + 4, p[1] + 4);
   }
-  for (let i = 0; i < n; i++) if (node3[i]) drawNode(node3[i][0], node3[i][1], i);
+  occ = occlusion3d(w, h);
+  for (const back of [true, false]) for (let i = 0; i < n; i++) if (node3[i] && (occ[i] === 1) === back) drawNode(node3[i][0], node3[i][1], i);
   drawHeightLabels(i => node3[i] || [-99, -99]);
   drawGizmo(w, h);
 }
 function hit3(sx, sy) {
-  let best = -1, bd = 10;
-  for (let i = 0; i < node3.length; i++) { const p = node3[i]; if (!p) continue; const d = Math.hypot(p[0] - sx, p[1] - sy); if (d < bd) { bd = d; best = i; } }
+  let best = -1, bs = Infinity;
+  for (let i = 0; i < node3.length; i++) { const p = node3[i]; if (!p) continue; const d = Math.hypot(p[0] - sx, p[1] - sy); if (d >= 10) continue; const sc = d + (occ[i] === 1 ? 6 : 0); if (sc < bs) { bs = sc; best = i; } }
   return best;
 }
 // ------------------------------------------------------------------ 3D move gizmo
@@ -8429,7 +8508,7 @@ window.__roadSolver = { get P() { return P; }, get stats() { return stats; }, ge
   setCam: o => { Object.assign(cam, o); needsRender = true; }, setSelWidth, get W() { return W.slice(); }, packTrack, unpackTrack, applyLayout, carPose, halfWidths: () => { evaluate(); return Array.from(buf.hwR); },
   setSpacing: v => { rules.spacing = v; respace(); }, endSpacing: () => { respaceBase = null; }, pin: idx => { for (const i of idx) PIN[i] = true; },
   get PIN() { return PIN.slice(); }, get A() { return A.map(p => ({ ...p })); },
-  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, problems: () => problemList(), saveNow: () => saveNow(), get gizmo() { return gizmo; }, clearFlips: () => { flips = []; wake(); }, get flipsList() { return flips.map(f => ({ ...f })); }, levelSel, nudgeSel, setView3d, fit3d,
+  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, problems: () => problemList(), saveNow: () => saveNow(), get gizmo() { return gizmo; }, get occ() { return Array.from(occ); }, get node3() { return node3.map(p => p && p.slice()); }, occlusion2d, occlusion3d: () => occlusion3d(cv.clientWidth, cv.clientHeight), clearFlips: () => { flips = []; wake(); }, get flipsList() { return flips.map(f => ({ ...f })); }, levelSel, nudgeSel, setView3d, fit3d,
   slopes: () => { analyse(); return Array.from(buf.slope); }, normals: () => { evaluate(); return { nx: Array.from(buf.nx), ny: Array.from(buf.ny) }; }, sampleZ: () => { analyse(); return Array.from(buf.z); },
   profile: () => { analyse(); const { s, sig, ef, z, zIdeal, uS, slope, kap } = buf; return { s: Array.from(s), sig: Array.from(sig), ef: Array.from(ef), z: Array.from(z), zIdeal: Array.from(zIdeal), uS: Array.from(uS), slope: Array.from(slope), kap: Array.from(kap) }; },
   samples: () => { evaluate(); return Array.from(buf.S); }, setPoints: pts => { pushUndo(); P = pts.map(p => ({ x: p.x, y: p.y })); A = P.map(p => ({ ...p })); PIN = pts.map(() => false); U = pts.map(p => +p.z || 0); W = pts.map(p => Math.max(0, +p.w || 0)); startU = 0; raceRev = false; rival = null; clearSel(); mode = 'edit'; syncMode(); wake(); },
