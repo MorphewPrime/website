@@ -215,6 +215,10 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
       <button id="bLevel" title="Give every selected point the same height (their average)">Level</button>
       <button id="bGround" title="Put the selected points back on the ground">Ground</button>
     </div>
+    <div class="selRow">
+      <button id="bCoil" title="Wind the selected run up like a spiral staircase: it climbs the same height every full turn, so the stacked layers stay that far apart. Set the last point lower than the first to wind down instead.">Coil</button>
+      <label>per turn <input type="number" id="nCoil" step="0.5" min="1" max="60" placeholder="6"></label><small>BU between layers</small>
+    </div>
   </div>
   <div id="help" hidden>
     <div class="helpBox" role="dialog" aria-label="Controls">
@@ -231,6 +235,7 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
           <p><b>Double-click point</b> delete it</p>
           <p><b>Right-click point</b> pin it (solver won't move it)</p>
           <p><b>Click a bridge badge</b> flip which road goes over</p>
+          <p><b>Coil</b> (selected run) loops stacked up: climbs the same height every turn</p>
           <p><b>Drag empty space</b> pan · <b>scroll</b> zoom</p>
         </div>
         <div>
@@ -5189,6 +5194,7 @@ const rules = { width: 9.04, gap: 2.5, margin: 0.5, walls: true, spacing: 6, seg
                 ease: true, roadSource: 'road.001', matchWidth: true, showCar: true, carAt: 0.02 };
 const CAR = { len: 1.18, wid: 0.84, hgt: 0.36 };     // Octane hitbox in BU (118 x 84 x 36 uu)
 const SIDE_CLEAR = 1.5;      // roads at least this far apart in height may pass closer than the min gap
+const STACK_DEG = 25;        // passes crossing at a shallower angle than this, on different levels, are stacked (a coil), not a bridge
 const MIN_EDGE = 0.08;       // inner-edge length factor floor (a fold is flagged separately)
 let flips = [];              // crossings where you flipped which road goes over (tracked by position)
 let live = true, mode = 'draw', stroke = null, drag = null, hover = -1, spaceDown = false;
@@ -5286,7 +5292,10 @@ function findCrossings() {
       if (t < 0 || t > 1 || u < 0 || u > 1) continue;
       const sa = s[i] + t * (s[i + 1] - s[i]), sb = s[j] + u * (s[j + 1] - s[j]);
       const x = ax + t * rx, y = ay + t * ry;
-      if (!out.some(c => Math.hypot(c.x - x, c.y - y) < 2)) out.push({ x, y, sa, sb });
+      // one crossing per pair of passes: where three or more meet at one spot (a coil's layers), each pair counts
+      const same = c => Math.hypot(c.x - x, c.y - y) < 2 &&
+        ((arcDist(c.sa, sa, L) < minSep && arcDist(c.sb, sb, L) < minSep) || (arcDist(c.sa, sb, L) < minSep && arcDist(c.sb, sa, L) < minSep));
+      if (!out.some(same)) out.push({ x, y, sa, sb });
     }
   }
   return out;
@@ -5351,6 +5360,13 @@ function computeHeights() {
     const flip = flips.find(f => Math.hypot(f.x - c.x, f.y - c.y) < 2 * hw);
     if (flip) { flip.x = c.x; flip.y = c.y; }
     const ua = at(uS, c.sa), ub = at(uS, c.sb);
+    // Two passes running (nearly) the same way that your heights already put on different levels: stacked layers of a
+    // coil, not a bridge. They're checked for clearance (the bridge height) but get no ramps; the higher one is on top.
+    if (Math.abs(ta.x * tb.y - ta.y * tb.x) < Math.sin(STACK_DEG * Math.PI / 180) && Math.abs(ub - ua) >= SIDE_CLEAR) {
+      const hi = ub > ua;
+      return { x: c.x, y: c.y, so: hi ? c.sb : c.sa, su: hi ? c.sa : c.sb, dir: hi ? tb : ta, stacked: true, capped: false,
+               plateau: 0, plateauU: 0, angle: Math.asin(Math.min(1, Math.abs(ta.x * tb.y - ta.y * tb.x))) * 180 / Math.PI, flipped: false };
+    }
     // default: the later pass counting from the start line (the way the race goes) goes over
     const s0 = s[startSample()], ra = ((raceDir() * (c.sa - s0)) % L + L) % L, rb = ((raceDir() * (c.sb - s0)) % L + L) % L;
     let overLater = Math.abs(ub - ua) > 0.5 ? ub > ua : rb >= ra;
@@ -5365,6 +5381,7 @@ function computeHeights() {
   for (let j = 0; j < M; j++) zIdeal[j] = uS[j];
   let bumped = false;
   for (const b of bridges) {
+    if (b.stacked) continue;                      // a coil's layers: your heights decide, nothing to ramp
     // clear the highest bit of the under road across the bridge's footprint, not just the crossing point
     let under = at(uS, b.su);
     for (let j = 0; j < M; j++) if (arcDist(s[j], b.su, L) <= b.plateauU && uS[j] > under) under = uS[j];
@@ -5577,6 +5594,13 @@ function step() {
   return { viol, maxd: 0, E: E0 };
 }
 
+// a coil's stacked passes that sit closer than the bridge height: one per spot (8 BU), closest first
+function stackedTooClose() {
+  const H = rules.bridgeH, out = [];
+  for (const b of bridges.filter(q => q.stacked && q.clear < 0.95 * H).sort((p, q) => p.clear - q.clear))
+    if (!out.some(q => Math.hypot(q.x - b.x, q.y - b.y) < 8)) out.push(b);
+  return out;
+}
 function analyse() {
   evaluate();
   crossings = findCrossings();
@@ -5624,11 +5648,13 @@ function analyse() {
   const g2 = new Uint8Array(M), g1 = new Uint8Array(M), b2 = new Uint8Array(M), b1 = new Uint8Array(M);
   for (let j = 0; j < M; j++) { g2[j] = gap[j] === 2; g1[j] = gap[j] >= 1; b2[j] = bend[j] === 2; b1[j] = bend[j] >= 1; }
   const L = s[M], N = Math.max(1, Math.round(L / rules.seg));
-  const low = bridges.filter(b => b.clear < 0.95 * H).length;
-  const minClear = bridges.length ? Math.min(...bridges.map(b => b.clear)) : Infinity;
+  const real = bridges.filter(b => !b.stacked), low = real.filter(b => b.clear < 0.95 * H).length;
+  const minClear = real.length ? Math.min(...real.map(b => b.clear)) : Infinity;
+  const stackLow = stackedTooClose();
+  const stacked = bridges.length - real.length, minLayer = stacked ? Math.min(...bridges.filter(b => b.stacked).map(b => b.clear)) : Infinity;
   let maxZ = 0, minZ = 0; for (let j = 0; j < M; j++) { maxZ = Math.max(maxZ, z[j]); minZ = Math.min(minZ, z[j]); }
   stats = { L, minGap, minR, overlaps: runs(g2), close: runs(g1), folds: runs(b2), tight: runs(b1), N, scale: N * rules.seg / L, low, minClear, maxZ, minZ,
-            steep: runs(steep), maxSlope };
+            steep: runs(steep), maxSlope, bridges: real.length, stacked, stackLow: stackLow.length, minLayer };
 }
 
 // ------------------------------------------------------------------ drawing a new loop
@@ -5791,6 +5817,52 @@ function rampSel() {
   toast(len >= need ? `Ramp ${fmt(ha, 1)} → ${fmt(hb, 1)} BU over ${fmt(len, 0)} BU of road` :
     `Ramp ${fmt(ha, 1)} → ${fmt(hb, 1)} is steeper than ${rules.rampSlope}°: it needs about ${fmt(need, 0)} BU, has ${fmt(len, 0)}`);
 }
+// A coil (loops stacked on top of each other, like a spiral car park ramp): the selected run climbs at a steady rate per
+// turn, so wherever one loop passes over another they are exactly `per` BU apart. Turns are counted by the angle round
+// the run's centre (not along the road), so loops of any shape stack evenly, and a wobbly hand-drawn loop never
+// steps down (the angle only ever counts forward). Its passes are on different levels from then on, so the solver
+// stops pushing the loops apart: the run goes back to where you drew it.
+let coilPer = 0;                         // BU per turn; 0 = the bridge height + 2 (a tool setting, not part of the track)
+const coilStep = () => coilPer > 0 ? coilPer : rules.bridgeH + 2;
+function coilSel() {
+  const run = selRun();
+  if (run.length < 6) { toast('Select the coil: click its first point, then Shift+click its last'); return; }
+  const per = coilStep(), a = run[0], b = run[run.length - 1];
+  // centre: the middle of the run's road (each piece weighted by its length)
+  let cx = 0, cy = 0, tl = 0;
+  for (let k = 0; k + 1 < run.length; k++) {
+    const p = A[run[k]], q = A[run[k + 1]], l = Math.hypot(q.x - p.x, q.y - p.y);
+    cx += l * (p.x + q.x) / 2; cy += l * (p.y + q.y) / 2; tl += l;
+  }
+  if (tl < 1e-6) return;
+  cx /= tl; cy /= tl;
+  const ang = [];
+  let prev = Math.atan2(A[a].y - cy, A[a].x - cx), acc = 0;
+  for (const i of run) {
+    const t = Math.atan2(A[i].y - cy, A[i].x - cx);
+    let d = t - prev; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    acc += d; prev = t; ang.push(acc);
+  }
+  const sg = ang[ang.length - 1] < 0 ? -1 : 1, turns = Math.abs(ang[ang.length - 1]) / (2 * Math.PI);
+  if (turns < 0.75) { toast(`That run only goes ${fmt(turns, 2)} of a turn round its middle – select the whole coil (all its loops)`); return; }
+  const down = U[b] < U[a] - 0.5, h0 = U[a], m = new Map();
+  let far = 0;
+  for (let k = 0; k < run.length; k++) {
+    far = Math.max(far, sg * ang[k]);    // only ever forward
+    if (k) m.set(run[k], Math.round((h0 + (down ? -1 : 1) * per * far / (2 * Math.PI)) * 1000) / 1000);
+  }
+  pushUndo();
+  for (const i of run) { P[i] = { ...A[i] }; }
+  setHeights(m, U.slice());
+  analyse();
+  // steepest bit of the coil itself (inside edge), not of the whole track
+  const top = m.get(b), lim = Math.atan(tanSlope()) * 180 / Math.PI + 1.5;
+  let steep = 0;
+  for (let k = 0; k + 1 < run.length; k++) for (let j = run[k] * K; j < run[k] * K + K; j++) steep = Math.max(steep, buf.slope[j % buf.M]);
+  toast(`Coil: ${fmt(turns, 2)} turns ${down ? 'down' : 'up'}, ${fmt(per, 1)} BU per turn (${fmt(h0, 1)} → ${fmt(top, 1)} BU)` +
+    (steep > lim ? ` · steepest ${fmt(steep, 0)}°: bigger loops or less per turn` : ` · steepest ${fmt(steep, 1)}°`));
+  return { turns, per, from: h0, to: top, steep };
+}
 function syncSel() {
   const el = $('nHeight'), cnt = $('selCount');
   if (!el || !cnt) return;
@@ -5798,6 +5870,7 @@ function syncSel() {
   cnt.textContent = sel.size ? `${sel.size} point${sel.size === 1 ? '' : 's'} selected` : 'none selected';
   const card = $('selCard'); if (card) card.hidden = !sel.size || P.length < 4;
   const tip = $('selTip'); if (tip) tip.hidden = sel.size > 0;
+  const nc = $('nCoil'); if (nc) nc.placeholder = fmt(rules.bridgeH + 2, 1);
   if (document.activeElement !== el) {
     const hs = [...sel].map(i => U[i] || 0);
     el.value = hs.length && hs.every(h => Math.abs(h - hs[0]) < 1e-6) ? hs[0] : '';
@@ -5993,7 +6066,14 @@ function drawTrack() {
   }
   ctx.stroke();
   // bridges: badge with an arrow along the road that goes over (click to flip)
+  const lowStack = stackedTooClose();
+  lowStack.forEach((b, k) => {       // a coil's layers: only shown where they sit too close
+    const [x, y] = w2s(b.x, b.y);
+    ctx.fillStyle = colors.bad; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
+    if (!k) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(`coil layers ${b.clear.toFixed(1)} apart, need ${H}`, x + 9, y + 4); }
+  });
   for (const b of bridges) {
+    if (b.stacked) continue;
     const [x, y] = w2s(b.x, b.y), ok = b.clear >= 0.95 * H, r = 11;
     ctx.fillStyle = ok ? colors.accent : colors.bad; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     ctx.strokeStyle = colors.canvas; ctx.lineWidth = 2; ctx.stroke();
@@ -6094,10 +6174,11 @@ function hitStart(sx, sy) {
 // moving the line never changes a bridge you already have.
 function setStartU(u) {
   evaluate(); crossings = findCrossings(); computeHeights();
-  const L = buf.s[buf.M], before = bridges.map(b => ({ x: b.x, y: b.y, so: b.so }));
+  const L = buf.s[buf.M], before = bridges.filter(b => !b.stacked).map(b => ({ x: b.x, y: b.y, so: b.so }));
   startU = u; computeHeights();
   let changed = false;
   for (const b of bridges) {
+    if (b.stacked) continue;
     const o = before.find(q => Math.hypot(q.x - b.x, q.y - b.y) < 2);
     if (!o || arcDist(o.so, b.so, L) < 1) continue;
     if (b.flipped) flips = flips.filter(f => Math.hypot(f.x - b.x, f.y - b.y) >= 2 * hMax()); else flips.push({ x: b.x, y: b.y });
@@ -6114,11 +6195,12 @@ function moveStartTo(sx, sy) { const j = nearestSample(sx, sy), u = j / K; if (M
 function flipDirection() {
   if (P.length < 4) return;
   evaluate(); crossings = findCrossings(); computeHeights();
-  const L = buf.s[buf.M], before = bridges.map(b => ({ x: b.x, y: b.y, so: b.so }));
+  const L = buf.s[buf.M], before = bridges.filter(b => !b.stacked).map(b => ({ x: b.x, y: b.y, so: b.so }));
   pushUndo();
   raceRev = !raceRev; computeHeights();
   let changed = false;
   for (const b of bridges) {
+    if (b.stacked) continue;
     const o = before.find(q => Math.hypot(q.x - b.x, q.y - b.y) < 2);
     if (!o || arcDist(o.so, b.so, L) < 1) continue;
     if (b.flipped) flips = flips.filter(f => Math.hypot(f.x - b.x, f.y - b.y) >= 2 * hMax()); else flips.push({ x: b.x, y: b.y });
@@ -6360,7 +6442,14 @@ function overlay3d(w, h) {
     ctx.moveTo(base[0], base[1]); ctx.lineTo(top[0], top[1]);
   }
   ctx.stroke();
+  stackedTooClose().forEach((b, k) => {
+    const p = project(b.x, b.y, buf.z[idxAt(b.so)] + 1.2, w, h); if (!p) return;
+    ctx.fillStyle = colors.bad; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.fill();
+    if (!k) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(`coil layers ${b.clear.toFixed(1)} apart, need ${H}`, p[0] + 9, p[1] + 4); }
+  });
   for (const b of bridges) {
+    b.p3 = null;
+    if (b.stacked) continue;
     const zo = (() => { const j = idxAt(b.so); return buf.z[j]; })();
     const p = project(b.x, b.y, zo + 1.2, w, h); if (!p) continue;
     const okb = b.clear >= 0.95 * H, r = 10; b.p3 = p;
@@ -7041,7 +7130,12 @@ let focusMark = null, focusIdx = -1;
 function problemList() {
   if (P.length < 4 || buf.M !== P.length * K) return [];
   const { M, S, z, gap, bend, steep } = buf, out = [];
-  for (const b of bridges) if (b.clear < 0.95 * rules.bridgeH) out.push({ x: b.x, y: b.y, z: buf.z[idxAt(b.so)], what: `Bridge too low (${b.clear.toFixed(1)} BU)` });
+  for (const b of bridges) {
+    if (b.clear >= 0.95 * rules.bridgeH) continue;
+    if (b.stacked && out.some(q => q.stacked && Math.hypot(q.x - b.x, q.y - b.y) < 8)) continue;
+    out.push({ x: b.x, y: b.y, z: buf.z[idxAt(b.so)], stacked: !!b.stacked,
+               what: b.stacked ? `Coil layers only ${b.clear.toFixed(1)} BU apart` : `Bridge too low (${b.clear.toFixed(1)} BU)` });
+  }
   const runs = (test, what) => {
     for (let j = 0; j < M; j++) {
       if (!test(j) || test((j - 1 + M) % M)) continue;
@@ -7088,19 +7182,20 @@ function updatePanel() {
     for (const id of ['sLen', 'sGap', 'sRad', 'sCross', 'sSlope', 'sSeg', 'sPts']) $(id).textContent = '–';
     return;
   }
-  const s = stats, bad = s.overlaps + s.folds + s.low, warn = s.close + s.tight + s.steep;
+  const s = stats, bad = s.overlaps + s.folds + s.low + s.stackLow, warn = s.close + s.tight + s.steep;
   pill.style.background = bad ? colors.bad : warn ? colors.warn : colors.ok;
-  const worst = bridges.reduce((a, b) => !a || b.clear < a.clear ? b : a, null);
+  const worst = bridges.reduce((a, b) => b.stacked ? a : !a || b.clear < a.clear ? b : a, null);
   pt.textContent = s.low ? (worst && worst.capped
       ? `Bridge too low: room for ${fmt(worst.room, 1)} BU – its passes are ${fmt(worst.gap, 0)} BU of road apart, ${rules.bridgeH} BU needs ${fmt(worst.need, 0)}`
       : `Bridge too low: ${s.low} – no room to ramp (bigger loop, flip it, or more slope)`) :
+    s.stackLow ? `Coil layers too close: ${fmt(s.minLayer, 1)} BU apart, ${rules.bridgeH} BU needed – select the coil, set per turn to ${fmt(rules.bridgeH + 2, 0)}, press Coil` :
     bad ? `Clipping: ${s.overlaps} overlap${s.overlaps === 1 ? '' : 's'}, ${s.folds} fold${s.folds === 1 ? '' : 's'}` :
     s.close + s.tight ? `Too tight: ${s.close} close lane${s.close === 1 ? '' : 's'}, ${s.tight} tight bend${s.tight === 1 ? '' : 's'}` :
     s.steep ? `Too steep: ${s.steep} ramp${s.steep === 1 ? '' : 's'} up to ${fmt(s.maxSlope, 0)}° on the inside edge` : 'Clean – nothing clips';
   const slEl = $('sSlope');
   slEl.textContent = `${fmt(s.maxSlope, 1)}°`;
   slEl.className = s.steep ? 'warn' : 'good';
-  px.textContent = (bridges.length ? ` · ${bridges.length} bridge${bridges.length === 1 ? '' : 's'}` : '') + (live && !idle ? ' · solving…' : '') +
+  px.textContent = (s.bridges ? ` · ${s.bridges} bridge${s.bridges === 1 ? '' : 's'}` : '') + (s.stacked ? ` · ${s.stacked} stacked` : '') + (live && !idle ? ' · solving…' : '') +
     (bad || warn ? ' · click to show' : '');
   $('pill').title = bad || warn ? 'Click to jump to the next problem' : 'Nothing to fix';
   $('sLen').textContent = `${fmt(s.L, 1)} BU`;
@@ -7111,8 +7206,8 @@ function updatePanel() {
   rEl.textContent = `${fmt(s.minR)} BU`;
   rEl.className = s.folds ? 'bad' : s.tight ? 'warn' : 'good';
   const sc = $('sCross');
-  sc.textContent = bridges.length ? `${bridges.length} · lowest ${fmt(s.minClear, 1)} BU` : '0';
-  sc.className = !bridges.length ? '' : s.low ? 'bad' : 'good';
+  sc.textContent = (s.bridges ? `${s.bridges} · lowest ${fmt(s.minClear, 1)} BU` : '0') + (s.stacked ? ` · ${s.stacked} stacked, closest ${fmt(s.minLayer, 1)} BU apart` : '');
+  sc.className = !s.bridges && !s.stacked ? '' : s.low || s.stackLow ? 'bad' : 'good';
   $('sSeg').textContent = `${s.N} × ${rules.seg} (path ×${s.scale.toFixed(4)})`;
   $('sPts').textContent = `${P.length}${PIN.some(Boolean) ? ` (${PIN.filter(Boolean).length} pinned)` : ''}`;
   $('ruleNote').textContent = `Edges are ${rules.walls ? 'the back of the walls' : 'the road edges'}: half width ${halfEff().toFixed(2)}, so bends fold below radius ${halfEff().toFixed(2)}; the solver keeps them at ${rMin().toFixed(2)} or more${hasWidths() ? ' (points with their own width: their own numbers)' : ''}. ` +
@@ -7230,7 +7325,7 @@ cv.addEventListener('pointerdown', e => {
   const i = hit(sx, sy);
   const di = i >= 0 ? Math.hypot(w2s(P[i].x, P[i].y)[0] - sx, w2s(P[i].x, P[i].y)[1] - sy) : Infinity;
   let b = null, db = 13;
-  for (const c of bridges) { const [bx, by] = w2s(c.x, c.y), d = Math.hypot(bx - sx, by - sy); if (d < db) { db = d; b = c; } }
+  for (const c of bridges) { if (c.stacked) continue; const [bx, by] = w2s(c.x, c.y), d = Math.hypot(bx - sx, by - sy); if (d < db) { db = d; b = c; } }
   if (i >= 0 && di <= db) { drag = { type: 'point', idx: i, ox: x - P[i].x, oy: y - P[i].y, sx, sy, moved: false }; return; }
   if (hitArrow(sx, sy)) { flipDirection(); return; }
   if (hitCar(sx, sy)) { drag = { type: 'car' }; cv.classList.add('grab'); return; }
@@ -7282,7 +7377,7 @@ function down3(e) {
   const i = hit3(sx, sy);
   const di = i >= 0 ? Math.hypot(node3[i][0] - sx, node3[i][1] - sy) : Infinity;
   let b = null, db = 12;
-  for (const c of bridges) { if (!c.p3) continue; const d = Math.hypot(c.p3[0] - sx, c.p3[1] - sy); if (d < db) { db = d; b = c; } }
+  for (const c of bridges) { if (!c.p3 || c.stacked) continue; const d = Math.hypot(c.p3[0] - sx, c.p3[1] - sy); if (d < db) { db = d; b = c; } }
   if (i >= 0 && di <= db) { drag = { type: 'height', idx: i, sx, sy, moved: false }; return; }
   if (hitArrow(sx, sy)) { flipDirection(); return; }
   if (hitCar(sx, sy)) { drag = { type: 'car' }; cv.classList.add('grab'); return; }
@@ -7408,6 +7503,8 @@ $('nHeight').addEventListener('change', e => { const v = parseFloat(e.target.val
 $('nWidthSel').addEventListener('change', e => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && sel.size) { setSelWidth(Math.max(2, Math.min(200, v))); e.target.blur(); } });
 $('bWidthDef').addEventListener('click', () => { if (!sel.size) toast('Select some points first'); else setSelWidth(rules.width); });
 $('bRamp').addEventListener('click', rampSel);
+$('bCoil').addEventListener('click', () => { if (!sel.size) toast('Select the coil first'); else coilSel(); });
+$('nCoil').addEventListener('change', e => { const v = parseFloat(e.target.value); coilPer = Number.isFinite(v) && v > 0 ? Math.min(60, Math.max(1, v)) : 0; if (!coilPer) e.target.value = ''; });
 $('bLevel').addEventListener('click', () => { if (!sel.size) toast('Select some points first'); else levelSel(); });
 $('bGround').addEventListener('click', () => { if (!sel.size) toast('Select some points first'); else setSelHeight(0); });
 $('bSelAll').addEventListener('click', () => { sel = new Set(P.map((_, i) => i)); syncSel(); });
@@ -8098,7 +8195,7 @@ window.__roadSolver = { get P() { return P; }, get stats() { return stats; }, ge
   setCam: o => { Object.assign(cam, o); needsRender = true; }, setSelWidth, get W() { return W.slice(); }, packTrack, unpackTrack, applyLayout, carPose, halfWidths: () => { evaluate(); return Array.from(buf.hwR); },
   setSpacing: v => { rules.spacing = v; respace(); }, endSpacing: () => { respaceBase = null; }, pin: idx => { for (const i of idx) PIN[i] = true; },
   get PIN() { return PIN.slice(); }, get A() { return A.map(p => ({ ...p })); },
-  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, levelSel, nudgeSel, setView3d, fit3d,
+  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, levelSel, nudgeSel, setView3d, fit3d,
   slopes: () => { analyse(); return Array.from(buf.slope); }, normals: () => { evaluate(); return { nx: Array.from(buf.nx), ny: Array.from(buf.ny) }; }, sampleZ: () => { analyse(); return Array.from(buf.z); },
   profile: () => { analyse(); const { s, sig, ef, z, zIdeal, uS, slope, kap } = buf; return { s: Array.from(s), sig: Array.from(sig), ef: Array.from(ef), z: Array.from(z), zIdeal: Array.from(zIdeal), uS: Array.from(uS), slope: Array.from(slope), kap: Array.from(kap) }; },
   samples: () => { evaluate(); return Array.from(buf.S); }, setPoints: pts => { pushUndo(); P = pts.map(p => ({ x: p.x, y: p.y })); A = P.map(p => ({ ...p })); PIN = pts.map(() => false); U = pts.map(p => +p.z || 0); W = pts.map(p => Math.max(0, +p.w || 0)); startU = 0; raceRev = false; rival = null; clearSel(); mode = 'edit'; syncMode(); wake(); },
