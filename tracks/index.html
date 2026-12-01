@@ -5360,11 +5360,14 @@ function computeHeights() {
     const flip = flips.find(f => Math.hypot(f.x - c.x, f.y - c.y) < 2 * hw);
     if (flip) { flip.x = c.x; flip.y = c.y; }
     const ua = at(uS, c.sa), ub = at(uS, c.sb);
-    // Two passes running (nearly) the same way that your heights already put on different levels: stacked layers of a
-    // coil, not a bridge. They're checked for clearance (the bridge height) but get no ramps; the higher one is on top.
-    if (Math.abs(ta.x * tb.y - ta.y * tb.x) < Math.sin(STACK_DEG * Math.PI / 180) && Math.abs(ub - ua) >= SIDE_CLEAR) {
+    // Stacked, not a bridge: two passes running (nearly) the same way that your heights put on different levels (a
+    // coil's layers), or any crossing your heights already clear by the bridge height (a tight coil's loops cross at
+    // all angles). They're checked for clearance but get no ramps; the higher one is on top. A flipped one stays a bridge.
+    const dU = Math.abs(ub - ua);
+    const shallow = Math.abs(ta.x * tb.y - ta.y * tb.x) < Math.sin(STACK_DEG * Math.PI / 180);
+    if ((shallow && dU >= SIDE_CLEAR) || (!flip && dU >= H - 1e-6)) {
       const hi = ub > ua;
-      return { x: c.x, y: c.y, so: hi ? c.sb : c.sa, su: hi ? c.sa : c.sb, dir: hi ? tb : ta, stacked: true, capped: false,
+      return { x: c.x, y: c.y, so: hi ? c.sb : c.sa, su: hi ? c.sa : c.sb, dir: hi ? tb : ta, stacked: true, shallow, capped: false,
                plateau: 0, plateauU: 0, angle: Math.asin(Math.min(1, Math.abs(ta.x * tb.y - ta.y * tb.x))) * 180 / Math.PI, flipped: false };
     }
     // default: the later pass counting from the start line (the way the race goes) goes over
@@ -5825,9 +5828,10 @@ function rampSel() {
 let coilPer = 0;                         // BU per turn; 0 = the bridge height + 2 (a tool setting, not part of the track)
 const coilStep = () => coilPer > 0 ? coilPer : rules.bridgeH + 2;
 function coilSel() {
-  const run = selRun();
+  let run = selRun();
   if (run.length < 6) { toast('Select the coil: click its first point, then Shift+click its last'); return; }
-  const per = coilStep(), a = run[0], b = run[run.length - 1];
+  let a = run[0], b = run[run.length - 1];
+  const per = coilStep();
   // centre: the middle of the run's road (each piece weighted by its length)
   let cx = 0, cy = 0, tl = 0;
   for (let k = 0; k + 1 < run.length; k++) {
@@ -5845,23 +5849,130 @@ function coilSel() {
   }
   const sg = ang[ang.length - 1] < 0 ? -1 : 1, turns = Math.abs(ang[ang.length - 1]) / (2 * Math.PI);
   if (turns < 0.75) { toast(`That run only goes ${fmt(turns, 2)} of a turn round its middle – select the whole coil (all its loops)`); return; }
-  const down = U[b] < U[a] - 0.5, h0 = U[a], m = new Map();
-  let far = 0;
-  for (let k = 0; k < run.length; k++) {
-    far = Math.max(far, sg * ang[k]);    // only ever forward
-    if (k) m.set(run[k], Math.round((h0 + (down ? -1 : 1) * per * far / (2 * Math.PI)) * 1000) / 1000);
-  }
+  const down = U[b] < U[a] - 0.5, h0 = U[a], oldEnd = U[b], rise = down ? -1 : 1, climb = phi => phi / (2 * Math.PI);
   pushUndo();
   for (const i of run) { P[i] = { ...A[i] }; }
-  setHeights(m, U.slice());
+  // Loops too tight for the road (its centre line closer to the middle than half the road + the bend margin, or the
+  // inside edge too short to climb `per` a turn under the max slope), or too few points to hold a round loop: the run
+  // is rebuilt as a round coil round the same middle, from your first point's angle to your last one's, eased from
+  // their distance out to the coil's radius over a quarter turn at each end. A coil that's fine keeps your shape.
+  evaluate();
+  const hw = Math.max(...run.map(i => effW(i))) / 2, Rmin = hw + Math.max(rules.margin + 0.3, per / (2 * Math.PI * 0.6 * tanSlope()));
+  let sumR = 0, cnt = 0;
+  const radii = [];
+  for (let k = 0; k + 1 < run.length; k++) for (let j = run[k] * K; j < run[k] * K + K; j++) {
+    const ak = Math.abs(buf.kap[j]); radii.push(ak > 1e-9 ? 1 / ak : 1e9);
+    sumR += Math.hypot(buf.S[2 * j] - cx, buf.S[2 * j + 1] - cy); cnt++;
+  }
+  radii.sort((p, q) => p - q);
+  const minR = radii[Math.floor(radii.length / 2)];      // the loops' typical bend (a kink where the coil meets the road doesn't count)
+  // rebuilt only when the loops themselves are clearly too tight (a looser test than the radius it builds to)
+  const Rtrig = hw + Math.max(rules.margin, per / (2 * Math.PI * 0.9 * tanSlope()));
+  let m = new Map(), R = 0;
+  // badges you flipped inside the coil belonged to its old crossings (a flip follows the nearest crossing, so a stale
+  // one would latch onto another and force the lower road over): they go
+  let reach = 0; for (const i of run) reach = Math.max(reach, Math.hypot(A[i].x - cx, A[i].y - cy));
+  reach = Math.max(reach, Rmin) + 2 * hw;
+  const flipsBefore = flips.length;
+  flips = flips.filter(f => Math.hypot(f.x - cx, f.y - cy) > reach);
+  const unflipped = flipsBefore - flips.length;
+  const oldPerTurn = (run.length - 1) / turns, rebuilt = minR < Rtrig - 1e-6 || oldPerTurn < 6;
+  if (rebuilt) {
+    const n0 = P.length, rest = [];
+    for (let i = (b + 1) % n0; i !== a; i = (i + 1) % n0) rest.push(i);
+    R = Math.max(sumR / Math.max(1, cnt), Rmin);
+    const th0 = Math.atan2(A[a].y - cy, A[a].x - cx), sweep = sg * turns * 2 * Math.PI;
+    const r0 = Math.hypot(A[a].x - cx, A[a].y - cy), r1 = Math.hypot(A[b].x - cx, A[b].y - cy);
+    const nh = Math.max(Math.ceil(8 * turns), Math.round(Math.abs(sweep) * R / rules.spacing)) + 1, blend = Math.min(0.3, 0.25 / turns);
+    const wv = W[a] === W[b] ? W[a] : 0, Q = [];
+    for (let k = 0; k < nh; k++) {
+      const f = k / (nh - 1), th = th0 + sweep * f;
+      const r = R + (r0 - R) * (1 - easeC(f / blend)) + (r1 - R) * (1 - easeC((1 - f) / blend));
+      Q.push({ x: cx + r * Math.cos(th), y: cy + r * Math.sin(th), z: h0 + rise * per * climb(Math.abs(sweep) * f) });
+    }
+    // control points: the coil's moved until the curve runs through Q (heights stay a steady climb: fitted, they'd
+    // overshoot where the coil meets the road after it), the rest of the track as it was
+    const C = Q.map(q => ({ ...q })).concat(rest.map(i => ({ x: P[i].x, y: P[i].y, z: U[i] }))), N = C.length;
+    for (let it = 0; it < 60; it++) for (let k = 0; k < nh; k++) {
+      const p = C[k], pa = C[(k - 1 + N) % N], pc = C[(k + 1) % N];
+      C[k] = { x: p.x + Q[k].x - (pa.x + 4 * p.x + pc.x) / 6, y: p.y + Q[k].y - (pa.y + 4 * p.y + pc.y) / 6, z: Q[k].z };
+    }
+    // the start line stays where it was along the road (inside the coil: the same share of the way round it)
+    const iu = Math.floor(startU) % n0, fu = startU - Math.floor(startU), ri = run.indexOf(iu);
+    startU = ri >= 0 && ri < run.length - 1 ? (ri + fu) / (run.length - 1) * (nh - 1) : ri === run.length - 1 ? nh - 1 + fu : nh + rest.indexOf(iu) + fu;
+    const oP = P, oA = A, oU = U, oW = W, oPIN = PIN;
+    P = C.map((p, k) => k < nh ? { x: p.x, y: p.y } : { ...oP[rest[k - nh]] });
+    A = C.map((p, k) => k < nh ? { x: p.x, y: p.y } : { ...oA[rest[k - nh]] });
+    U = C.map((p, k) => k < nh ? Math.round(p.z * 1000) / 1000 : oU[rest[k - nh]]);
+    W = C.map((p, k) => k < nh ? wv : oW[rest[k - nh]]);
+    PIN = C.map((p, k) => k < nh ? false : oPIN[rest[k - nh]]);
+    respaceBase = null; hover = -1;
+    run = Array.from({ length: nh }, (_, k) => k); a = 0; b = nh - 1;
+    for (const i of run) m.set(i, U[i]);
+    sel = new Set(run); selAnchor = b; syncSel(); wake();
+  } else {
+    let far = 0;
+    for (let k = 0; k < run.length; k++) {
+      far = Math.max(far, sg * ang[k]);    // only ever forward
+      m.set(run[k], Math.round((h0 + rise * per * climb(far)) * 1000) / 1000);
+    }
+    const e = rules.ease; rules.ease = false; setHeights(m, U.slice()); rules.ease = e;
+  }
+  const ease = rules.ease;
+  // With Ease neighbours on, the road after the coil follows its end at the max slope (raised to it with max(), or
+  // lowered with min() after a coil winding down). Only forwards: measured back through the coil, which is short
+  // along its inside edge, a ramp from the top would reach and lift the road before the coil.
+  // While it is still over the coil (closer to the middle than the coil's edge plus its own width and the lane gap) it carries on
+  // climbing at the coil's rate by the angle round the middle, so it stays a layer above the loop it passes over;
+  // going down sooner it would sink onto that loop. Then the ramp starts.
+  if (ease) {
+    const n = P.length, ns = nodeSig(), Ls = buf.sig[buf.M], up = U[b] >= oldEnd, ahead = [];
+    // the coil's own radius: the middle distance of its points (its ends may reach further out to meet the road)
+    const ds = run.map(i => Math.hypot(P[i].x - cx, P[i].y - cy)).sort((p, q) => p - q);
+    const clearR = ds[Math.floor(ds.length / 2)] + 2 * hw + rules.gap + 0.5, floor = Math.min(0, U[b]);
+    let hold = 0, d0 = 0, end = U[b], prevT = Math.atan2(P[b].y - cy, P[b].x - cx), turned = 0, most = 0;
+    for (let k = 1; k < n; k++) {
+      const i = (b + k) % n; if (m.has(i)) break;
+      const d = ((ns[i] - ns[b]) % Ls + Ls) % Ls;
+      if (hold === k - 1 && Math.hypot(P[i].x - cx, P[i].y - cy) < clearR) {
+        const t = Math.atan2(P[i].y - cy, P[i].x - cx);
+        let dt = t - prevT; while (dt > Math.PI) dt -= 2 * Math.PI; while (dt < -Math.PI) dt += 2 * Math.PI;
+        prevT = t; turned += sg * dt; most = Math.max(most, turned);
+        end = Math.round(Math.max(rise > 0 ? -Infinity : floor, U[b] + rise * per * most / (2 * Math.PI)) * 1000) / 1000;   // winding down: not below ground
+        hold = k; d0 = d; U[i] = up ? Math.max(U[i], end) : Math.min(U[i], end);
+        continue;
+      }
+      ahead.push([i, d - d0]);
+    }
+    // a little gentler than the max slope (x1.4 long), so the solver reshaping the road later doesn't tip it over
+    let ext = oldEnd, R = 1.4 * rampFor(Math.abs(end - ext));
+    for (let it = 0; it < 6; it++) {
+      let x = ext;
+      for (const [i, d] of ahead) if (d < R) x = up ? Math.min(x, U[i]) : Math.max(x, U[i]);
+      if (up ? x >= ext - 1e-9 : x <= ext + 1e-9) break;
+      ext = x; R = 1.4 * rampFor(Math.abs(end - ext));
+    }
+    for (const [i, d] of ahead) {
+      if (d >= R) continue;
+      const v = ext + (end - ext) * (1 - rampFrac(d, R));
+      U[i] = Math.round((up ? Math.max(U[i], v) : Math.min(U[i], v)) * 1000) / 1000;
+    }
+    wake();
+  }
+  // with Live solve on, let the joins settle a moment first (a rebuilt coil meets the road with a kink that the solver
+  // smooths out in a few steps), so the message tells you what you'll get
+  if (live && rebuilt) for (let s = 0; s < 30; s++) if (step().maxd <= 1e-4) break;
   analyse();
   // steepest bit of the coil itself (inside edge), not of the whole track
   const top = m.get(b), lim = Math.atan(tanSlope()) * 180 / Math.PI + 1.5;
   let steep = 0;
   for (let k = 0; k + 1 < run.length; k++) for (let j = run[k] * K; j < run[k] * K + K; j++) steep = Math.max(steep, buf.slope[j % buf.M]);
   toast(`Coil: ${fmt(turns, 2)} turns ${down ? 'down' : 'up'}, ${fmt(per, 1)} BU per turn (${fmt(h0, 1)} → ${fmt(top, 1)} BU)` +
+    (rebuilt ? ` · rebuilt round, radius ${fmt(R, 1)} BU, ${fmt((run.length - 1) / turns, 0)} points a turn` +
+      (minR < Rtrig ? ` (your loops bent at about ${fmt(minR, 1)}; this road needs ${fmt(Rmin, 1)})` : ` (yours had ${fmt(oldPerTurn, 1)}, too few to stay round)`) : '') +
+    (unflipped ? ` · ${unflipped} flipped badge${unflipped === 1 ? '' : 's'} in the coil reset` : '') +
     (steep > lim ? ` · steepest ${fmt(steep, 0)}°: bigger loops or less per turn` : ` · steepest ${fmt(steep, 1)}°`));
-  return { turns, per, from: h0, to: top, steep };
+  return { turns, per, from: h0, to: top, steep, rebuilt, R, minR, Rmin, points: run.length, unflipped };
 }
 function syncSel() {
   const el = $('nHeight'), cnt = $('selCount');
@@ -6070,7 +6181,7 @@ function drawTrack() {
   lowStack.forEach((b, k) => {       // a coil's layers: only shown where they sit too close
     const [x, y] = w2s(b.x, b.y);
     ctx.fillStyle = colors.bad; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
-    if (!k) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(`coil layers ${b.clear.toFixed(1)} apart, need ${H}`, x + 9, y + 4); }
+    if (!k) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(`${b.shallow ? 'coil layers' : 'roads'} ${b.clear.toFixed(1)} apart, need ${H}`, x + 9, y + 4); }
   });
   for (const b of bridges) {
     if (b.stacked) continue;
@@ -6445,7 +6556,7 @@ function overlay3d(w, h) {
   stackedTooClose().forEach((b, k) => {
     const p = project(b.x, b.y, buf.z[idxAt(b.so)] + 1.2, w, h); if (!p) return;
     ctx.fillStyle = colors.bad; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.fill();
-    if (!k) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(`coil layers ${b.clear.toFixed(1)} apart, need ${H}`, p[0] + 9, p[1] + 4); }
+    if (!k) { ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(`${b.shallow ? 'coil layers' : 'roads'} ${b.clear.toFixed(1)} apart, need ${H}`, p[0] + 9, p[1] + 4); }
   });
   for (const b of bridges) {
     b.p3 = null;
@@ -7134,7 +7245,7 @@ function problemList() {
     if (b.clear >= 0.95 * rules.bridgeH) continue;
     if (b.stacked && out.some(q => q.stacked && Math.hypot(q.x - b.x, q.y - b.y) < 8)) continue;
     out.push({ x: b.x, y: b.y, z: buf.z[idxAt(b.so)], stacked: !!b.stacked,
-               what: b.stacked ? `Coil layers only ${b.clear.toFixed(1)} BU apart` : `Bridge too low (${b.clear.toFixed(1)} BU)` });
+               what: b.stacked ? `${b.shallow ? 'Coil layers' : 'Roads crossing'} only ${b.clear.toFixed(1)} BU apart` : `Bridge too low (${b.clear.toFixed(1)} BU)` });
   }
   const runs = (test, what) => {
     for (let j = 0; j < M; j++) {
@@ -7188,7 +7299,9 @@ function updatePanel() {
   pt.textContent = s.low ? (worst && worst.capped
       ? `Bridge too low: room for ${fmt(worst.room, 1)} BU – its passes are ${fmt(worst.gap, 0)} BU of road apart, ${rules.bridgeH} BU needs ${fmt(worst.need, 0)}`
       : `Bridge too low: ${s.low} – no room to ramp (bigger loop, flip it, or more slope)`) :
-    s.stackLow ? `Coil layers too close: ${fmt(s.minLayer, 1)} BU apart, ${rules.bridgeH} BU needed – select the coil, set per turn to ${fmt(rules.bridgeH + 2, 0)}, press Coil` :
+    s.stackLow ? (stackedTooClose()[0].shallow
+      ? `Coil layers too close: ${fmt(s.minLayer, 1)} BU apart, ${rules.bridgeH} BU needed – select the coil, set per turn to ${fmt(rules.bridgeH + 2, 0)}, press Coil`
+      : `Roads cross only ${fmt(stackedTooClose()[0].clear, 1)} BU apart, ${rules.bridgeH} BU needed – change the heights there`) :
     bad ? `Clipping: ${s.overlaps} overlap${s.overlaps === 1 ? '' : 's'}, ${s.folds} fold${s.folds === 1 ? '' : 's'}` :
     s.close + s.tight ? `Too tight: ${s.close} close lane${s.close === 1 ? '' : 's'}, ${s.tight} tight bend${s.tight === 1 ? '' : 's'}` :
     s.steep ? `Too steep: ${s.steep} ramp${s.steep === 1 ? '' : 's'} up to ${fmt(s.maxSlope, 0)}° on the inside edge` : 'Clean – nothing clips';
@@ -8195,7 +8308,7 @@ window.__roadSolver = { get P() { return P; }, get stats() { return stats; }, ge
   setCam: o => { Object.assign(cam, o); needsRender = true; }, setSelWidth, get W() { return W.slice(); }, packTrack, unpackTrack, applyLayout, carPose, halfWidths: () => { evaluate(); return Array.from(buf.hwR); },
   setSpacing: v => { rules.spacing = v; respace(); }, endSpacing: () => { respaceBase = null; }, pin: idx => { for (const i of idx) PIN[i] = true; },
   get PIN() { return PIN.slice(); }, get A() { return A.map(p => ({ ...p })); },
-  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, levelSel, nudgeSel, setView3d, fit3d,
+  select: idx => { sel = new Set(idx); selAnchor = idx.length ? idx[idx.length - 1] : -1; syncSel(); }, setSelHeight, rampSel, coilSel, setCoilPer: v => { coilPer = +v || 0; }, problems: () => problemList(), saveNow: () => saveNow(), clearFlips: () => { flips = []; wake(); }, get flipsList() { return flips.map(f => ({ ...f })); }, levelSel, nudgeSel, setView3d, fit3d,
   slopes: () => { analyse(); return Array.from(buf.slope); }, normals: () => { evaluate(); return { nx: Array.from(buf.nx), ny: Array.from(buf.ny) }; }, sampleZ: () => { analyse(); return Array.from(buf.z); },
   profile: () => { analyse(); const { s, sig, ef, z, zIdeal, uS, slope, kap } = buf; return { s: Array.from(s), sig: Array.from(sig), ef: Array.from(ef), z: Array.from(z), zIdeal: Array.from(zIdeal), uS: Array.from(uS), slope: Array.from(slope), kap: Array.from(kap) }; },
   samples: () => { evaluate(); return Array.from(buf.S); }, setPoints: pts => { pushUndo(); P = pts.map(p => ({ x: p.x, y: p.y })); A = P.map(p => ({ ...p })); PIN = pts.map(() => false); U = pts.map(p => +p.z || 0); W = pts.map(p => Math.max(0, +p.w || 0)); startU = 0; raceRev = false; rival = null; clearSel(); mode = 'edit'; syncMode(); wake(); },
