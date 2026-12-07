@@ -73,6 +73,7 @@ button.primary:hover { filter: brightness(1.08); }
 .stat b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .good { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+#tdFit .ok { color: var(--ok); font-weight: 600; } #tdFit .bad { color: var(--bad); font-weight: 600; }
 .legend { display: grid; grid-template-columns: 14px 1fr; gap: 4px 8px; align-items: center; font-size: 12px; color: var(--muted); }
 .legend i { width: 14px; height: 8px; border-radius: 2px; display: block; }
 kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--canvas); }
@@ -189,8 +190,8 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
   <div id="driveHud" hidden>
     <div id="dTop" class="dPanel"><div id="dTime">0:00.000</div><div id="dLaps"><span>Lap <b id="dLap">1</b></span><span>Last <b id="dLast">–</b></span><span>Best <b id="dBest">–</b></span><span id="dRivalBox" hidden class="rival">Challenge <b id="dRival">–</b></span><span>Resets <b id="dResets">0</b></span></div></div>
     <div id="dOpts" class="dPanel">
-      <label title="Drift Tower: touching a wall puts you back at the last checkpoint"><input type="checkbox" id="dWall"> Wall touch resets</label>
-      <label title="Drift Tower: wheels on the ground for 0.4 s puts you back at the last checkpoint"><input type="checkbox" id="dUp"> Upright resets (0.4 s)</label>
+      <label title="Drift Tower: past a wall (0.47 BU inside the road's edge) puts you 4 checkpoints back, facing the road ahead"><input type="checkbox" id="dWall"> Wall resets</label>
+      <label title="Drift Tower: wheels on the ground for 0.4 s puts you back at your last checkpoint"><input type="checkbox" id="dUp"> Upright resets (0.4 s)</label>
       <label title="Drift Tower needs Boost Amount: Unlimited in the match settings"><input type="checkbox" id="dBoost"> Unlimited boost</label>
       <label title="See-through cars: your best lap (blue) and a challenge's (pink)"><input type="checkbox" id="dGhost"> Ghosts</label>
       <label title="The model you see. The physics is always the Octane hitbox (in RL the Fennec uses the same one)">Car <select id="dCar"><option value="octane">Octane</option><option value="fennec">Fennec</option></select></label>
@@ -262,7 +263,8 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
       <p>You start on your roof at the start line. Hold <b>Boost</b> and steer to turtle-drift. On the roof steering turns the car to <i>its</i> right, so it looks reversed, like in RL. Throttle and jump roll you back onto your wheels, like in RL.</p>
       <p><b>Keyboard + mouse:</b> <kbd>W</kbd>/<kbd>S</kbd> throttle (and pitch) · <kbd>A</kbd>/<kbd>D</kbd> steer · <b>left mouse</b> or <kbd>K</kbd> boost · <b>right mouse</b> or <kbd>Space</kbd> jump · <kbd>Shift</kbd> powerslide / air roll · <kbd>Q</kbd>/<kbd>E</kbd> air roll · scroll zoom</p>
       <p><b>Controller:</b> RT / LT throttle · left stick steer and pitch · B boost · A jump · X powerslide / air roll · LB / RB air roll · right stick zoom · View reset · Menu restart</p>
-      <p><kbd>R</kbd> back to the last checkpoint · <kbd>Enter</kbd> restart from the line · <kbd>Esc</kbd> stop driving. A wall touch, or 0.4 s on your wheels, puts you back at the last checkpoint (switch these off in the corner).</p>
+      <p><kbd>R</kbd> back to the last checkpoint · <kbd>Enter</kbd> restart from the line · <kbd>Esc</kbd> stop driving.</p>
+      <p>The rules are Drift Tower's for a vertical track: a checkpoint every ~3 BU. Going past a wall (the curbs don't stop you) puts you 4 checkpoints back. 0.4 s on your wheels, or 16 BU off the track, puts you on your last one. You always land facing the road 2 checkpoints ahead. Switch the wall and wheels resets off in the corner.</p>
       <p class="note"><b>Credits:</b> car physics: RocketSim by ZealanL (MIT) with Bullet Physics (zlib). Octane and Fennec models: BrokenHypocrite's rlcars mod for Minecraft (CC BY-NC-SA 4.0), which also showed RocketSim could drive this. Not made or endorsed by Psyonix.</p>
     </div>
   </div>
@@ -385,6 +387,17 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-
     <div class="row"><label for="tRoad">Road piece in Blender</label><input type="text" id="tRoad" spellcheck="false"></div>
     <div class="row"><label for="cMatch">Scale it to the road width</label><input type="checkbox" id="cMatch" checked></div>
     <p class="note">Paste into Blender's Text Editor and press Run. It builds a path at the 3D cursor (same axes as here) and a road with Array + Curve that closes the loop exactly, at the widths and heights you see. No road piece by that name in the file? It builds one like track 1's.</p>
+  </section>
+
+  <section data-tab="export">
+    <h2>Drift Tower</h2>
+    <div class="row"><label for="tdKey">Key <small>letters + digits</small></label><input type="text" id="tdKey" maxlength="8" spellcheck="false" style="width:70px"></div>
+    <div class="row"><label for="tdNo">Track number</label><input type="number" id="tdNo" min="8" max="20" step="1" style="width:70px"></div>
+    <div class="row"><label for="tdName">Name in the game</label><input type="text" id="tdName" maxlength="20" spellcheck="false" style="width:140px"></div>
+    <div class="row"><label for="tdTheme">Look</label><select id="tdTheme"><option value="">Sky</option><option value="space">Space</option></select></div>
+    <div class="btns"><button class="primary" id="bTower" title="The file Drift Tower's Blender script (vertical_tracks.py) builds a vertical track from">Download Drift Tower track (.json)</button></div>
+    <p class="note" id="tdFit"></p>
+    <p class="note">For Drift Tower's vertical tracks: your points and start line as the Blender export writes them, in race order, with the share code. Drive uses the game's checkpoints and resets.</p>
   </section>
 
   <section data-tab="export">
@@ -6545,7 +6558,7 @@ function render3d(w, h) {
   if (ok) overlay3d(w, h);
 }
 // the ground grid and the road into vTri / vLin / vSh; false when there is no track to draw
-function buildScene3d() {
+function buildScene3d(groundZ = -0.05) {
   vTri.n = vLin.n = vSh.n = 0;
   const ok = P.length >= 4 && buf.M === P.length * K;
   // ground grid around the track
@@ -6557,7 +6570,7 @@ function buildScene3d() {
   }
   const step = [1, 2, 5, 10, 20, 50, 100, 200].find(s => s >= Math.max(gx1 - gx0, gy1 - gy0) / 40) || 200;
   const cg = rgb(colors.grid), cgm = rgb(colors['grid-major']);
-  const gz = -0.05;      // just under the ground so road at height 0 covers it
+  const gz = groundZ;      // just under the ground so road at height 0 covers it (Drive: the room's floor)
   for (let x = Math.ceil(gx0 / step) * step; x <= gx1; x += step) vLin.line([x, gy0, gz], [x, gy1, gz], Math.round(x / step) % 5 ? cg : cgm);
   for (let y = Math.ceil(gy0 / step) * step; y <= gy1; y += step) vLin.line([gx0, y, gz], [gx1, y, gz], Math.round(y / step) % 5 ? cg : cgm);
   if (ok) buildRoad3d();
@@ -6868,17 +6881,196 @@ function drawScaleCarModel() {
   drawCarModel([c.x + u[0] * 0.1703, c.y + u[1] * 0.1703, c.z + u[2] * 0.1703], f, r, u);
 }
 
+// ------------------------------------------------------------------ Drift Tower: the game's own centre line, checkpoints and room
+// Drift Tower races a track from here as a VERTICAL track. Blender's vertical_tracks.py builds it from the export's PTS and
+// START: the B-spline at 40 samples a span from the sample nearest the start line, then a sample every 0.25 BU of 3D length;
+// rlport puts a checkpoint every ~3 BU of that. The same maths here (with Blender's single-precision vectors), so Drive, the
+// room size and the fit check see what the game sees.
+const DT = {
+  samples: 40, ds: 0.25, cpStep: 3, carZ: 0.45,                   // SAMPLES, DS, CP_STEP, CAR_Z (BU)
+  curbW: 0.35, curbHi: 0.65, roadT: 0.5, clear: 3, base: 2, head: 7, wallT: 1,   // the room: CURB_W, CURB_HI, ROAD_T, CLEAR, BASE, HEAD, WALL_T
+  levelZ: 62, box: 195, gap: 0.5, levelGap: 2, layers: 8, flat: 7, maxTracks: 20,   // the rooms above the cloud ceiling
+  cpMargin: 1, wallIn: 0.47, offTrack: 16,                        // BU: DR_vCpMargin 100 uu, DR_vWallIn 47 uu, DR_offTrack 1600 uu
+  every: 6,                                                       // physics ticks between the game's checks (DR_trackTick 0.05 s)
+  upHold: 0.4, guard: 0.8, wallBack: 4, aim: 2, pushTicks: 4,     // DR_upHold, DR_resetGuard (s), DR_wallBack, DR_resetAim; push ~0.03 s on
+};
+// the vertical tracks in the map now, in track order: the fit check packs their rooms first. Add each new one once it's in.
+const TOWER_TRACKS = [{ key: 'V1', no: 8, name: 'VERTICAL 1', room: [105.489, 85.761, 36.86] }];
+const f32 = Math.fround;
+const pyRound = x => Math.abs(x - Math.trunc(x)) === 0.5 ? 2 * Math.round(x / 2) : Math.round(x);     // Python's round()
+let tabNow = 'edit', towerSig = '';
+// the export's points (x, y, z, radius) in race order and its start line (x, y, z, heading, slope), as the Blender script and
+// the Drift Tower file write them (fixed decimals, as text). fresh = false: heights as the last analyse() left them
+function towerExport(fresh = true) {
+  if (fresh) { evaluate(); crossings = findCrossings(); computeHeights(); }
+  const order = P.map((_, i) => i); if (raceRev) order.reverse();     // raced the other way: the same curve, points listed backwards
+  const pts = order.map(i => [P[i].x.toFixed(4), P[i].y.toFixed(4), zc[i].toFixed(4), (effW(i) / rules.width).toFixed(4)]);
+  const j0 = startSample(), hd0 = Math.atan2(buf.D1[2 * j0 + 1], buf.D1[2 * j0]) * 180 / Math.PI;
+  const hd = raceRev ? (hd0 > 0 ? hd0 - 180 : hd0 + 180) : hd0, pitch = raceDir() * Math.atan(slopeAt(j0)) * 180 / Math.PI;
+  return { pts, start: [buf.S[2 * j0].toFixed(4), buf.S[2 * j0 + 1].toFixed(4), buf.z[j0].toFixed(4), hd.toFixed(2), pitch.toFixed(2)] };
+}
+// vertical_tracks.py spline / resample / frames: the centre line every DT.ds BU from the line, in race order, with its tangent t,
+// level left l, road up u, half-width hw, and the lap's 3D length L
+function towerPath(ex = towerExport(false)) {
+  const Q = ex.pts.map(q => q.map(Number)), n = Q.length, NS = DT.samples, raw = [];
+  for (let i = 0; i < n; i++) {
+    const q = [Q[i], Q[(i + 1) % n], Q[(i + 2) % n], Q[(i + 3) % n]];
+    for (let j = 0; j < NS; j++) {
+      const t = j / NS, b = [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t ** 2 + 4) / 6, (-3 * t ** 3 + 3 * t ** 2 + 3 * t + 1) / 6, t ** 3 / 6];
+      const v = [0, 1, 2, 3].map(c => b[0] * q[0][c] + b[1] * q[1][c] + b[2] * q[2][c] + b[3] * q[3][c]);
+      raw.push([f32(v[0]), f32(v[1]), f32(v[2]), v[3]]);
+    }
+  }
+  const st = ex.start.slice(0, 3).map(v => f32(Number(v)));
+  let k0 = 0, bd = Infinity;
+  for (let i = 0; i < raw.length; i++) {
+    const dx = f32(raw[i][0] - st[0]), dy = f32(raw[i][1] - st[1]), dz = f32(raw[i][2] - st[2]), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < bd) { bd = d; k0 = i; }
+  }
+  const pts = raw.slice(k0).concat(raw.slice(0, k0)); pts.push(pts[0]);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = f32(b[0] - a[0]), dy = f32(b[1] - a[1]), dz = f32(b[2] - a[2]);
+    cum.push(cum[i - 1] + Math.sqrt(dx * dx + dy * dy + dz * dz));
+  }
+  const L = cum[cum.length - 1], N = Math.max(8, pyRound(L / DT.ds)), p = [], r = [];
+  for (let i = 0, j = 0; i < N; i++) {
+    const sv = i * L / N;
+    while (cum[j + 1] < sv) j++;
+    const seg = cum[j + 1] - cum[j], f = seg <= 0 ? 0 : (sv - cum[j]) / seg, a = pts[j], b = pts[j + 1], tf = f32(f), sf = f32(1 - tf);
+    p.push([0, 1, 2].map(c => f32(f32(sf * a[c]) + f32(tf * b[c]))));
+    r.push(a[3] + (b[3] - a[3]) * f);
+  }
+  const nrm = v => { const d = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), k = d > 0 ? f32(1 / d) : 0; return v.map(x => f32(x * k)); };
+  const t = [], l = [], u = [], hw = [];
+  for (let i = 0; i < N; i++) {
+    const a = p[(i + 1) % N], b = p[(i - 1 + N) % N];
+    const ti = nrm([f32(a[0] - b[0]), f32(a[1] - b[1]), f32(a[2] - b[2])]), li = nrm([-ti[1], ti[0], 0]);
+    const ui = nrm([f32(ti[1] * li[2] - ti[2] * li[1]), f32(ti[2] * li[0] - ti[0] * li[2]), f32(ti[0] * li[1] - ti[1] * li[0])]);
+    t.push(ti); l.push(li); u.push(ui); hw.push(rules.width * r[i] / 2);
+  }
+  return { p, r, t, l, u, hw, L };
+}
+// vertical_tracks.py checkpoints + rlport's markers: every ~3 BU from the line, CAR_Z up the road's normal (a car's pivot on its
+// roof), heading / slope from the tangent; F / U the marker's forward and up; hwm its DrawScale = the wider half-width of the
+// stretch up to it (the tracker reads the next marker's)
+function towerCheckpoints(tp) {
+  const N = tp.p.length, ncp = Math.max(8, pyRound(tp.L / DT.cpStep)), cps = [];
+  for (let k = 0; k < ncp; k++) {
+    const i = pyRound(k * N / ncp) % N, q = tp.p[i], t = tp.t[i], u = tp.u[i];
+    const yaw = Math.atan2(t[1], t[0]), pitch = Math.asin(Math.max(-1, Math.min(1, t[2]))), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    cps.push({ i, p: [0, 1, 2].map(c => f32(q[c] + f32(u[c] * DT.carZ))), F: [cp * Math.cos(yaw), cp * Math.sin(yaw), sp],
+      U: [-sp * Math.cos(yaw), -sp * Math.sin(yaw), cp], l: tp.l[i], yaw: yaw * 180 / Math.PI, pitch: pitch * 180 / Math.PI, hw: tp.hw[i], hwm: 0 });
+  }
+  for (let k = 0; k < ncp; k++) cps[k].hwm = Math.max(cps[(k + ncp - 1) % ncp].hw, cps[k].hw);
+  return cps;
+}
+// the closed room the game builds round the track: the curbs' outer edges + 3 BU each side, 2 BU under the lowest road's
+// underside to 7 BU over the highest curb top. inner = its inside size; x0..z1 its inside box here
+function towerRoom(tp) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, zlo = Infinity, zhi = -Infinity;
+  tp.p.forEach((q, i) => {
+    for (const sd of [1, -1]) {
+      const o = sd * (tp.hw[i] + DT.curbW), x = f32(q[0] + f32(tp.l[i][0] * o)), y = f32(q[1] + f32(tp.l[i][1] * o));
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    zlo = Math.min(zlo, q[2]); zhi = Math.max(zhi, q[2]);
+  });
+  zlo -= DT.roadT; zhi += DT.curbHi;
+  const inner = [x1 - x0 + 2 * DT.clear, y1 - y0 + 2 * DT.clear, zhi - zlo + DT.base + DT.head];
+  return { inner, x0: x0 - DT.clear, x1: x1 + DT.clear, y0: y0 - DT.clear, y1: y1 + DT.clear, z0: zlo - DT.base, z1: zlo - DT.base + inner[2] };
+}
+const towerOuter = r => r.map(v => v + 2 * DT.wallT);
+// vertical_tracks.py Packer: the rooms above the ceiling, first fit: floors stacked from 62 BU, rows along y, rooms along x
+// from the -x -y corner of the +-195 BU box. A floor is as tall as its first room (the top floor can grow), a row as deep as
+// its first room (a floor's last row can grow), so placing a room never moves one placed before it
+class TowerPacker {
+  constructor(from) { this.levels = from ? JSON.parse(JSON.stringify(from.levels)) : []; this.rooms = from ? from.rooms.slice() : []; }
+  add(w, d, h) {
+    const E = 1e-6, B = DT.box, lv = this.levels, keep = pos => { this.rooms.push([...pos, w, d, h]); return pos; };
+    for (let li = 0; li < lv.length; li++) {
+      const L = lv[li];
+      if (!(h <= L.h + E || (li === lv.length - 1 && L.z + h <= B + E))) continue;
+      for (let ri = 0; ri < L.rows.length; ri++) {
+        const R = L.rows[ri];
+        if (R.x + w > B + E) continue;
+        if (d > R.d + E && !(ri === L.rows.length - 1 && R.y + d <= B + E)) continue;
+        const pos = [R.x, R.y, L.z];
+        R.x += w + DT.gap; R.d = Math.max(R.d, d); L.h = Math.max(L.h, h);
+        return keep(pos);
+      }
+      const last = L.rows[L.rows.length - 1], y0 = last.y + last.d + DT.gap;
+      if (y0 + d <= B + E && w <= 2 * B + E) { L.rows.push({ y: y0, d, x: -B + w + DT.gap }); L.h = Math.max(L.h, h); return keep([-B, y0, L.z]); }
+    }
+    const z0 = lv.length ? lv[lv.length - 1].z + lv[lv.length - 1].h + DT.levelGap : DT.levelZ;
+    if (z0 + h > B + E || w > 2 * B + E || d > 2 * B + E) return null;
+    lv.push({ z: z0, h, rows: [{ y: -B, d, x: -B + w + DT.gap }] });
+    return keep([-B, -B, z0]);
+  }
+  left(inner) { const t = new TowerPacker(this), o = towerOuter(inner); let n = 0; while (t.add(...o)) n++; return n; }
+}
+// does this track's room fit 8 times above the ceiling, with the map's vertical tracks (TOWER_TRACKS), all in track order?
+// more = how many more tracks of its size fit after it (the 20-track limit too)
+function towerFit(key, no, inner) {
+  const kl = key.toLowerCase(), list = TOWER_TRACKS.filter(t => t.key.toLowerCase() !== kl && t.no !== no).map(t => ({ ...t }));
+  list.push({ key, no, room: inner, me: true }); list.sort((a, b) => a.no - b.no);
+  const pk = new TowerPacker(); let blocked = null;
+  for (const t of list) {
+    let got = 0;
+    for (let c = 0; c < DT.layers && pk.add(...towerOuter(t.room)); c++) got++;
+    if (got < DT.layers) { blocked = { key: t.key, no: t.no, got }; break; }
+  }
+  const tracks = DT.flat + list.length;
+  return { fits: !blocked, blocked, tracks, before: list.filter(t => !t.me && t.no < no).map(t => t.key),
+    more: blocked ? 0 : Math.max(0, Math.min(Math.floor(pk.left(inner) / DT.layers), DT.maxTracks - tracks)),
+    inOrder: list.every((t, i) => t.no === DT.flat + 1 + i) };
+}
+function towerInputs() {
+  const key = String($('tdKey').value || '').trim(), no = Number($('tdNo').value), kl = key.toLowerCase();
+  const name = String($('tdName').value || '').replace(/[^ -~]/g, '').trim().slice(0, 20), theme = $('tdTheme').value === 'space' ? 'space' : '';
+  const sameKey = TOWER_TRACKS.find(t => t.key.toLowerCase() === kl), sameNo = TOWER_TRACKS.find(t => t.no === no);
+  const err = !/^[A-Za-z][A-Za-z0-9]{0,7}$/.test(key) ? 'Key: up to 8 letters and digits, starting with a letter (like V2)'
+    : !Number.isInteger(no) || no <= DT.flat || no > DT.maxTracks ? `Track number: ${DT.flat + 1} to ${DT.maxTracks}`
+    : sameKey && sameKey.no !== no ? `${sameKey.key} is already track ${sameKey.no} (${sameKey.name})`
+    : sameNo && sameNo.key.toLowerCase() !== kl ? `Track ${no} is already ${sameNo.key} (${sameNo.name})`
+    : !name ? 'Name: up to 20 plain letters, digits and spaces' : '';
+  return { key, no, name, theme, err };
+}
+// the Drift Tower track file (like vertical\V1.json): what vertical_tracks.py builds a vertical track from
+async function towerSpec() {
+  const v = towerInputs(); if (v.err) throw new Error(v.err);
+  const ex = towerExport(), code = await packTrack(), day = new Date().toISOString().slice(0, 10);
+  return { key: v.key, no: v.no, name: v.name, source: `Road Solver export, ${day}${curTrack.name ? `, track "${curTrack.name}"` : ''}`,
+    share_code: code, road_width: rules.width, points: ex.pts.map(q => q.map(Number)), start: ex.start.map(Number), reverse: false, theme: v.theme };
+}
+// the Export tab's room size and fit check (when the track or the inputs change)
+function refreshTowerFit(force) {
+  const el = $('tdFit'); if (!el || tabNow !== 'export') return;
+  if (P.length < 4 || buf.M !== P.length * K || zc.length !== P.length) { if (towerSig !== '-') { el.textContent = 'Draw a track first.'; towerSig = '-'; } return; }
+  const v = towerInputs();
+  const sig = [P.map(q => q.x.toFixed(3) + ' ' + q.y.toFixed(3)).join(), Array.from(zc, z => z.toFixed(3)).join(), W.join(), startU, raceRev, rules.width, v.key, v.no, v.err].join('|');
+  if (!force && sig === towerSig) return;
+  towerSig = sig;
+  const r = towerRoom(towerPath()).inner, f1 = x => x.toFixed(1), lines = [`Room inside: <b>${f1(r[0])} × ${f1(r[1])} × ${f1(r[2])} BU</b>, 8 of them (one per layer).`];
+  if (v.err) lines.push(`<span class="bad">${v.err.replace(/[<>&]/g, '')}</span>`);
+  else {
+    const fit = towerFit(v.key, v.no, r), after = fit.before.length ? ` after ${fit.before.join(', ')}` : '', b = fit.blocked;
+    if (fit.fits) lines.push(`<span class="ok">Fits</span> above the ceiling as track ${v.no}${after}. Room left after it: ${fit.more} more track${fit.more === 1 ? '' : 's'} this size.`);
+    else if (b.key === v.key) lines.push(`<span class="bad">Doesn't fit:</span> only ${b.got} of its 8 rooms have space${after}. Make it smaller: a tighter layout or less climb.`);
+    else lines.push(`<span class="bad">Doesn't fit:</span> with this one in, ${b.key} (track ${b.no}) gets only ${b.got} of its 8 rooms.`);
+    lines.push(`Tracks: ${fit.tracks} of ${DT.maxTracks} (${DT.flat} flat + ${fit.tracks - DT.flat} vertical)${fit.tracks > DT.maxTracks ? ': <span class="bad">over the game\'s limit</span>' : ''}.`);
+    if (!fit.inOrder) lines.push(`<span class="bad">Track numbers must run ${DT.flat + 1}, ${DT.flat + 2}, … with no gaps</span> (the map has ${TOWER_TRACKS.map(t => `${t.key} = ${t.no}`).join(', ')}).`);
+  }
+  el.innerHTML = lines.join('<br>');
+}
+
 // ------------------------------------------------------------------ Drive: playtest the track with Rocket League car physics
 // RocketSim (ZealanL, MIT) compiled to WebAssembly: its code is inline in this page (#rsEngine) and starts on the first Drive.
 // RocketSim works in uu on RL's axes, where a car facing +X has its right side at +Y. The tool's axes are the mirror of
 // that, so Y flips on the way in and out (and 1 BU = 100 uu).
 const DRIVE = {
-  cpEvery: 3,           // checkpoints every ~3 BU along the centre line (Drift Tower run 9)
-  cpRadius: 5,          // the next checkpoint counts within 5 BU = 500 uu (DR_cpRadius)
-  uprightHold: 0.4,     // s on the wheels before a reset (DR_uprightHold)
   resetSpeed: 600,      // uu/s push along the road after a reset (DR_resetSpeed)
-  roofZ: 40.2,          // uu: an Octane on its roof rests with its origin this far off the road (measured in RocketSim)
-  camDist: 400, camHeight: 143, camDistMin: 200, camDistMax: 900,   // far cam, uu (DR_camDist, DR_camHeight, zoom range)
+  camDist: 400, camHeight: 143, camDistMin: 200, camDistMax: 650,   // far cam, uu (DR_camDist, DR_camHeight; out to DR_vCamDistMax: in the room)
   camLead: 600,         // uu: the camera aims this far ahead of the car (DR_camLead)
   camTurn: 11.5,        // per s: the camera heading turns towards the way the car is moving (DR_camTurnRate)
   fovY: 77.5,           // degrees up and down: RL's 110 across on a 16:9 screen (narrower windows see less to the sides)
@@ -6935,7 +7127,7 @@ function roadFrame(sv) {
   const d = raceDir(), sl = (z[k] - z[i]) / ds, fl = Math.hypot(1, sl), f = [d * hx / fl, d * hy / fl, d * sl / fl], l = [-d * hy, d * hx, 0];
   return { j: i, p, f, l, n: cross3(f, l) };
 }
-// The track as physics triangles in RocketSim's space: road, walls, and a floor under everything.
+// The track as physics triangles in RocketSim's space: the road and the game's room round it (Drift Tower's curbs don't stop a car).
 // Each triangle faces the side a car meets it from (up; the walls' inner faces into the road), because RocketSim
 // smooths contacts at triangle edges by that facing. The road is cut across into strips about 1.2 BU wide and the
 // floor into a grid: Bullet's contacts on long thin triangles come out tilted.
@@ -6960,23 +7152,18 @@ function driveMesh() {
       tri(a, b, c, face(j)); tri(b, e, c, face(j));
     }
   };
-  const up = () => [0, 0, 1];
-  ribbon(j => hwR[j], 0, j => -hwR[j], 0, up, Math.max(2, Math.ceil(2 * hMax() / 1.2)));
-  if (rules.walls) for (const sg of [1, -1]) {
-    const inner = j => sg * (hwR[j] + 0.03), outer = j => sg * (hwR[j] + WALL_OUT);
-    ribbon(inner, -0.24, inner, 0.64, j => [-sg * nx[j], -sg * ny[j], 0]);
-    ribbon(inner, 0.64, outer, 0.64, up);
-    ribbon(outer, 0.64, outer, -0.24, j => [sg * nx[j], sg * ny[j], 0]);
-  }
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, zmin = 0;
-  for (let j = 0; j < M; j++) { x0 = Math.min(x0, S[2 * j]); x1 = Math.max(x1, S[2 * j]); y0 = Math.min(y0, S[2 * j + 1]); y1 = Math.max(y1, S[2 * j + 1]); zmin = Math.min(zmin, z[j]); }
-  const pad = 60, gz = zmin - 0.05, nx0 = Math.ceil((x1 - x0 + 2 * pad) / 16), ny0 = Math.ceil((y1 - y0 + 2 * pad) / 16), base = V.length / 3;
-  for (let i = 0; i <= nx0; i++) for (let k = 0; k <= ny0; k++) add(x0 - pad + (x1 - x0 + 2 * pad) * i / nx0, y0 - pad + (y1 - y0 + 2 * pad) * k / ny0, gz);
-  for (let i = 0; i < nx0; i++) for (let k = 0; k < ny0; k++) {
-    const a = base + i * (ny0 + 1) + k, b = a + ny0 + 1;
-    tri(a, b, a + 1, [0, 0, 1]); tri(a + 1, b, b + 1, [0, 0, 1]);
-  }
-  return { V: new Float32Array(V), T: new Int32Array(T), floor: gz };
+  ribbon(j => hwR[j], 0, j => -hwR[j], 0, () => [0, 0, 1], Math.max(2, Math.ceil(2 * hMax() / 1.2)));
+  // the room (drive.room): floor, lid and walls facing in, each cut into a grid of cells up to 16 BU
+  const rm = drive.room, panel = (o, u, v, face) => {
+    const nu = Math.max(1, Math.ceil(Math.hypot(...u) / 16)), nv = Math.max(1, Math.ceil(Math.hypot(...v) / 16)), base = V.length / 3;
+    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nv; k++) add(...[0, 1, 2].map(c => o[c] + u[c] * i / nu + v[c] * k / nv));
+    for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) { const a = base + i * (nv + 1) + k, b = a + nv + 1; tri(a, b, a + 1, face); tri(a + 1, b, b + 1, face); }
+  };
+  const w = rm.x1 - rm.x0, d = rm.y1 - rm.y0, h = rm.z1 - rm.z0;
+  panel([rm.x0, rm.y0, rm.z0], [w, 0, 0], [0, d, 0], [0, 0, 1]); panel([rm.x0, rm.y0, rm.z1], [w, 0, 0], [0, d, 0], [0, 0, -1]);
+  panel([rm.x0, rm.y0, rm.z0], [0, d, 0], [0, 0, h], [1, 0, 0]); panel([rm.x1, rm.y0, rm.z0], [0, d, 0], [0, 0, h], [-1, 0, 0]);
+  panel([rm.x0, rm.y0, rm.z0], [w, 0, 0], [0, 0, h], [0, 1, 0]); panel([rm.x0, rm.y1, rm.z0], [w, 0, 0], [0, 0, h], [0, -1, 0]);
+  return { V: new Float32Array(V), T: new Int32Array(T), floor: rm.z0 };
 }
 // the car's state in the tool's axes: p (BU), v (BU/s), f / r / u its forward, right and up
 function readCar() {
@@ -6985,18 +7172,26 @@ function readCar() {
   return { p: v3(0, 0.01), v: v3(3, 0.01), f: v3(9, 1), r: v3(12, 1), u: v3(15, 1), boost: o[18], ground: o[19] > 0.5,
            wheels: o[20], contact: o[21] > 0.5, sup: o[25] > 0.5, boosting: o[26] > 0.5, speed: Math.hypot(o[3], o[4], o[5]) };
 }
-// put the car on its roof on road frame fr, facing along the road, pushed along it at speed (uu/s)
-function placeCar(fr, speed) {
-  const { p, f, n } = fr, u = [-n[0], -n[1], -n[2]], r = cross3(f, u), h = DRIVE.roofZ / 100;
-  const ph = v => [v[0], -v[1], v[2]];
-  rs.m.HEAPF32.set([(p[0] + n[0] * h) * 100, -(p[1] + n[1] * h) * 100, (p[2] + n[2] * h) * 100, ...ph(f).map(v => v * speed), 0, 0, 0,
-                    ...ph(f), ...ph(r), ...ph(u), 100], rs.fin >> 2);
+// put the car's pivot at p (BU) on its roof, facing f (n = the up it's rolled over from), pushed along f at speed (uu/s)
+function placeCar(p, f, n, speed) {
+  const u = [-n[0], -n[1], -n[2]], r = cross3(f, u), ph = v => [v[0], -v[1], v[2]];
+  rs.m.HEAPF32.set([p[0] * 100, -p[1] * 100, p[2] * 100, ...ph(f).map(v => v * speed), 0, 0, 0, ...ph(f), ...ph(r), ...ph(u), 100], rs.fin >> 2);
   rs.m._rs_car_set(drive.car, rs.fin);
-  drive.st = readCar(); drive.j = fr.j; drive.upT = 0; drive.camH = Math.atan2(f[1], f[0]);
+  drive.st = readCar(); drive.camH = Math.atan2(f[1], f[0]);
+  const { M, S, z } = buf; let bd = Infinity;          // the nearest centre-line sample (height counts double, as trackSample)
+  for (let j = 0; j < M; j++) { const q = (S[2 * j] - p[0]) ** 2 + (S[2 * j + 1] - p[1]) ** 2 + (2 * (z[j] - p[2])) ** 2; if (q < bd) { bd = q; drive.j = j; } }
 }
+// the car's velocity (BU/s), the rest of its state as it is (DR's SetVelocity a moment after a reset)
+function setCarVel(v) {
+  const m = rs.m; m._rs_car_get(drive.car, rs.fout);
+  const a = Array.from(m.HEAPF32.subarray(rs.fout >> 2, (rs.fout >> 2) + 19));
+  a[3] = v[0] * 100; a[4] = -v[1] * 100; a[5] = v[2] * 100;
+  m.HEAPF32.set(a, rs.fin >> 2); m._rs_car_set(drive.car, rs.fin); drive.st = readCar();
+}
+// the game's checkpoints and room for this track
 function buildCheckpoints() {
-  const L = buf.s[buf.M], n = Math.max(8, Math.round(L / DRIVE.cpEvery)), s0 = buf.s[startSample()];
-  drive.cps = Array.from({ length: n }, (_, k) => roadFrame(s0 + raceDir() * k * L / n));
+  const tp = towerPath(towerExport());
+  drive.cps = towerCheckpoints(tp); drive.room = towerRoom(tp);
 }
 // best laps are kept per track in this browser
 function trackKey() {
@@ -7021,6 +7216,7 @@ async function startDrive(headless = false) {
   drive.busy = true;
   try { await loadEngine(); } catch (e) { toast(`Drive could not start: ${e.message}`); return false; } finally { drive.busy = false; }
   analyse();
+  buildCheckpoints();                                   // (the physics needs the room)
   const m = rs.m, mesh = driveMesh();
   m._rs_arena_new(120);
   const vp = m._malloc(mesh.V.length * 4), tp = m._malloc(mesh.T.length * 4);
@@ -7030,7 +7226,6 @@ async function startDrive(headless = false) {
   drive.car = m._rs_car_add();
   m._rs_unlimited_boost(drivePrefs.unlimited ? 1 : 0);
   drive.floor = mesh.floor; drive.tris = mesh.T.length / 3;
-  buildCheckpoints();
   drive.key = trackKey(); drive.best = +bestTimes()[drive.key] || 0; drive.ghost = null;
   const saved = ghostStore()[drive.key], key = drive.key;                 // your best-lap ghost from before, if it's the same lap
   if (saved && drive.best && Math.abs(saved.t - drive.best) < 1e-6) unpackGhost(saved.c).then(g => { if (drive.key === key && !drive.ghost) drive.ghost = g; }).catch(() => {});
@@ -7056,13 +7251,13 @@ function stopDrive() {
 // back to the start line, on the roof, with the 3-2-1
 function restartRace() {
   drive.phase = 'count'; drive.countT = DRIVE.countdown; drive.last = 0; drive.next = 1 % drive.cps.length;
-  drive.lap = 1; drive.lapT = 0; drive.recT = 0; drive.lineD = -1; drive.lastLap = 0; drive.resets = 0; drive.rec = []; drive.msgT = drive.bigT = 0;
-  placeCar(drive.cps[0], 0);
+  drive.lap = 1; drive.lapT = 0; drive.recT = 0; drive.ruleT = 0; drive.resT = -1e9; drive.upAt = -1; drive.ask = false; drive.push = null;
+  drive.lastLap = 0; drive.resets = 0; drive.rec = []; drive.msgT = drive.bigT = 0;
+  const c0 = drive.cps[0]; placeCar(c0.p, c0.F, c0.U, 0);       // on the line's marker (the game's start marker), on the roof
   rs.m._rs_car_controls(drive.car, 0, 0, 0, 0, 0, 0, 0, 0);
 }
-function resetCar(why) { drive.resets++; placeCar(drive.cps[drive.last], DRIVE.resetSpeed); flash('msg', why, 1.1); }
 function flash(which, text, sec) { drive[which] = text; drive[which + 'T'] = sec; }
-// over the line `over` ticks ago (the next lap has already run that long)
+// a lap, `over` ticks ago (the next lap has already run that long)
 function lapDone(over = 0) {
   const t = (drive.lapT - over) * TICK, prev = drive.best;
   drive.lastLap = t;
@@ -7177,88 +7372,62 @@ function trackSample(p) {
   if (bd > (hMax() + 3) ** 2) for (let j = 0; j < M; j++) { const q = d2(j); if (q < bd) { bd = q; bj = j; } }
   drive.j = bj;
 }
-// Drift Tower's rule: within 500 uu of the checkpoint. On a road wider than ~10 BU that misses a car out by the edge,
-// so crossing the checkpoint anywhere across the road (and on its level, not a bridge's other road) counts too.
-function passedCp(p, cp) {
-  if (dist3(p, cp.p) < DRIVE.cpRadius) return true;
-  const d = [p[0] - cp.p[0], p[1] - cp.p[1], p[2] - cp.p[2]], dot = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
-  return dot(cp.f) >= 0 && dot(cp.f) < 3 && Math.abs(dot(cp.l)) < buf.hwR[cp.j] + WALL_OUT + 1 && Math.abs(dot(cp.n)) < 2.5;
-}
 const carCentre = st => [0, 1, 2].map(i => st.p[i] + st.f[i] * OCT.ox / 100 + st.u[i] * OCT.oz / 100);
-// Points along every edge of the hitbox, at most 0.3 BU apart (car frame, BU). Corners alone miss the inside wall of a
-// bend: there the middle of the car's side reaches the wall first.
-const HITBOX_PTS = (() => {
-  const h = [OCT.hx / 200, OCT.hy / 200, OCT.hz / 200], out = [];
-  for (let ax = 0; ax < 3; ax++) {
-    const o1 = (ax + 1) % 3, o2 = (ax + 2) % 3, n = Math.ceil(2 * h[ax] / 0.3);
-    for (const s1 of [1, -1]) for (const s2 of [1, -1]) for (let k = 0; k <= n; k++) {
-      const p = [0, 0, 0]; p[ax] = -h[ax] + 2 * h[ax] * k / n; p[o1] = s1 * h[o1]; p[o2] = s2 * h[o2]; out.push(p);
-    }
+// Drift Tower's tracker for a vertical track (rlport dr_v1_track.py), every 0.05 s. Flat distances (x, y) to the next and
+// the last checkpoint; the next one is passed when the car is nearer it than the last one and within its road's half-width
+// + 1 BU; passing checkpoint 0 is a lap. Then, at most one reset every 0.8 s: asked (R), on the wheels for 0.4 s, off the
+// track (16 BU from both), or through a wall (the car's centre further from the nearer checkpoint's line than the next
+// one's half-width - 0.47 BU; the curbs don't stop a car, as in the game)
+const RESET_WHY = { ask: 'Back to the last checkpoint', up: 'On your wheels', off: 'Off the track', wall: 'Wall' };
+function towerRules(st) {
+  const cps = drive.cps, n = cps.length, p = st.p, next = (drive.last + 1) % n, mn = cps[next], mk = cps[drive.last];
+  const d2 = c => (p[0] - c.p[0]) ** 2 + (p[1] - c.p[1]) ** 2, d2n = d2(mn), d2k = d2(mk), rr = mn.hwm + DT.cpMargin;
+  if (d2n < d2k && d2n < rr * rr) {
+    drive.last = next; drive.next = (next + 1) % n;
+    if (next === 0) lapDone(0);
   }
-  return out;
-})();
-// Drift Tower's walls are trigger volumes: any part of the hitbox within 2.5 uu of a wall's inner face is a touch.
-// The face is measured as the physics mesh has it, straight pieces between the samples: on the outside of a tight bend
-// those cut ~2 uu closer to the road than the curve, and the distance along one sample's normal comes out ~2 uu short.
-function wallTouch(st, dbg) {
-  const { M, S, nx, ny, z, hwR } = buf, c = carCentre(st), j0 = drive.j;
-  const face = (k, sg) => { const o = sg * (hwR[k] + 0.03); return [S[2 * k] + nx[k] * o, S[2 * k + 1] + ny[k] * o]; };
-  for (const [a, b, e] of HITBOX_PTS) {
-    const q = [0, 1, 2].map(i => c[i] + st.f[i] * a + st.r[i] * b + st.u[i] * e);
-    const side = (q[0] - S[2 * j0]) * nx[j0] + (q[1] - S[2 * j0 + 1]) * ny[j0], sg = side >= 0 ? 1 : -1;
-    if (Math.abs(side) < hwR[j0] - 0.6) continue;                    // nowhere near a wall
-    let bd = Infinity, pen = -Infinity, bk = j0;
-    for (let d = -10; d < 10; d++) {
-      const k = (j0 + d + M) % M, k2 = (k + 1) % M, [ax, ay] = face(k, sg), [bx, by] = face(k2, sg);
-      const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, ((q[0] - ax) * vx + (q[1] - ay) * vy) / (vx * vx + vy * vy || 1e-12)));
-      const px = ax + vx * t, py = ay + vy * t, dist = Math.hypot(q[0] - px, q[1] - py);
-      if (dist < bd) {
-        let ox = vy, oy = -vx; if ((ox * nx[k] + oy * ny[k]) * sg < 0) { ox = -ox; oy = -oy; }     // the piece's outward normal
-        bd = dist; pen = ((q[0] - px) * ox + (q[1] - py) * oy) / (Math.hypot(ox, oy) || 1); bk = k;
-      }
-    }
-    if (dbg) dbg.push({ pen, k: bk, dz: q[2] - z[bk] });
-    if (pen > -0.025 && q[2] < z[bk] + 0.66 && q[2] > z[bk] - 0.3) { if (!dbg) return true; }
+  if ((drive.ruleT - drive.resT) * TICK < DT.guard - 1e-9) return;
+  if (drive.ask) { drive.ask = false; towerReset('ask'); return; }
+  if (drivePrefs.uprightReset) {
+    if (!st.ground) drive.upAt = -1;
+    else if (drive.upAt < 0) drive.upAt = drive.ruleT;
+    else if ((drive.ruleT - drive.upAt) * TICK >= DT.upHold - 1e-9) { towerReset('up'); return; }
   }
-  return dbg ? dbg : false;
+  const o2 = DT.offTrack * DT.offTrack;
+  if (d2n > o2 && d2k > o2) { towerReset('off'); return; }
+  if (!drivePrefs.wallReset) return;
+  const M2 = d2k < d2n ? mk : mn, F = M2.F, lat = (p[0] - M2.p[0]) * F[1] - (p[1] - M2.p[1]) * F[0], wd = mn.hwm - DT.wallIn;
+  if (lat * lat > wd * wd * (F[0] * F[0] + F[1] * F[1])) towerReset('wall');
 }
-function offTrack(st) {
-  const { S, nx, ny, z, hwR } = buf, j = drive.j, p = st.p;
-  const lat = Math.abs((p[0] - S[2 * j]) * nx[j] + (p[1] - S[2 * j + 1]) * ny[j]);
-  if (p[2] < z[j] - 2) return 'Fell off';
-  if (lat > hwR[j] + (rules.walls ? WALL_OUT : 0) + 0.6) return 'Off the road';
-  return '';
+// The game's reset (run 14): through a wall, 4 checkpoints back (never back past the line, so no lap counts twice). The car
+// goes onto that checkpoint's marker on its roof, facing the road 2 checkpoints ahead, and 0.03 s later it's pushed along
+// that at 600 uu/s
+function towerReset(why) {
+  const n = drive.cps.length;
+  drive.resT = drive.ruleT; drive.upAt = -1; drive.resets++;
+  if (why === 'wall') drive.last = Math.max(drive.last - DT.wallBack, 0);
+  drive.next = (drive.last + 1) % n;
+  const at = drive.cps[drive.last], aim = drive.cps[(drive.last + DT.aim) % n];
+  placeCar(at.p, aim.F, aim.U, 0);
+  drive.push = { left: DT.pushTicks, f: aim.F };
+  flash('msg', RESET_WHY[why] || why, 1.1);
 }
-// one physics tick (1/120 s) with the race rules
+// one physics tick (1/120 s); the game's checks every 6th
 function driveTick(inp) {
   if (drive.phase === 'count') {           // the car waits on the line (the countdown lock)
     drive.countT -= TICK;
-    if (drive.countT <= 0) { drive.phase = 'race'; drive.lapT = drive.recT = 0; flash('big', 'GO!', 0.7); }
+    if (drive.countT <= 0) { drive.phase = 'race'; drive.lapT = drive.recT = drive.ruleT = 0; flash('big', 'GO!', 0.7); }
     return;
   }
   const m = rs.m;
+  if (drive.push && drive.push.left-- <= 0) { setCarVel(drive.push.f.map(v => v * DRIVE.resetSpeed / 100)); drive.push = null; }
   m._rs_car_controls(drive.car, inp.thr, inp.steer, inp.pitch, inp.yaw, inp.roll, inp.boost ? 1 : 0, inp.jump ? 1 : 0, inp.slide ? 1 : 0);
   m._rs_step(1);
   const st = drive.st = readCar();
   drive.lapT++; drive.recT++;
   if (drive.recT % DRIVE.ghostEvery === 0) drive.rec.push(...st.p, ...st.f, ...st.u);
   trackSample(st.p);
-  const n = drive.cps.length;
-  if (drive.next === 0) {
-    // every checkpoint passed: the lap ends on the start/finish line itself, timed to a fraction of a tick
-    const c0 = drive.cps[0], d = (st.p[0] - c0.p[0]) * c0.f[0] + (st.p[1] - c0.p[1]) * c0.f[1] + (st.p[2] - c0.p[2]) * c0.f[2];
-    if (drive.lineD < 0 && d >= 0 && dist3(st.p, c0.p) < hMax() + 2) { lapDone(d / Math.max(1e-9, d - drive.lineD)); drive.last = 0; drive.next = 1 % n; }
-    drive.lineD = d;
-  } else if (passedCp(st.p, drive.cps[drive.next])) {
-    drive.last = drive.next; drive.next = (drive.next + 1) % n; drive.lineD = -1;
-  }
-  if (drivePrefs.wallReset && rules.walls && wallTouch(st)) { resetCar('Wall touch'); return; }
-  if (drivePrefs.uprightReset) {
-    drive.upT = st.ground ? drive.upT + TICK : 0;
-    if (drive.upT >= DRIVE.uprightHold - 1e-6) { resetCar('On your wheels'); return; }
-  }
-  const off = offTrack(st);
-  if (off) resetCar(off);
+  if (drive.ruleT++ % DT.every === 0) towerRules(st);
 }
 // keyboard + mouse and controllers, RL's default layout (W is throttle and air pitch down, as on RL's keyboard)
 function driveInput() {
@@ -7284,7 +7453,7 @@ function driveInput() {
     if (ax(3)) zoom = ax(3);
     // View = back to the last checkpoint, Menu = restart (on the press)
     const was = drive.padBtn[g.index] || 0, now = (bt(8) > 0.5 ? 1 : 0) | (bt(9) > 0.5 ? 2 : 0);
-    if (now & 1 && !(was & 1) && drive.phase === 'race') resetCar('Back to the last checkpoint');
+    if (now & 1 && !(was & 1) && drive.phase === 'race') drive.ask = true;
     if (now & 2 && !(was & 2)) restartRace();
     drive.padBtn[g.index] = now;
   }
@@ -7327,7 +7496,14 @@ function syncDriveHud() {
 }
 // the road and grid don't change while you drive, so they go to the GPU once
 function buildDriveScene() {
-  buildScene3d();
+  const rm = drive.room;
+  buildScene3d(rm ? rm.z0 : -0.05);
+  if (rm) {                                  // the edges of the game's room round the track
+    const c = rgb(colors['grid-major']), X = [rm.x0, rm.x1], Y = [rm.y0, rm.y1], Z = [rm.z0, rm.z1];
+    for (const y of Y) for (const z of Z) vLin.line([X[0], y, z], [X[1], y, z], c);
+    for (const x of X) for (const z of Z) vLin.line([x, Y[0], z], [x, Y[1], z], c);
+    for (const x of X) for (const y of Y) vLin.line([x, y, Z[0]], [x, y, Z[1]], c);
+  }
   const up = list => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, list.a.subarray(0, list.n), gl.STATIC_DRAW); return { b, n: list.n / 7 }; };
   drive.scene = { tri: up(vTri), lin: up(vLin), sh: up(vSh) };
   const { M, S } = buf; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -7423,7 +7599,7 @@ function driveKey(e, down) {
   if (down) {
     if (c === 'Escape') { e.preventDefault(); stopDrive(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;           // leave the browser's own shortcuts alone
-    if (c === 'KeyR' && !e.repeat && drive.phase === 'race') resetCar('Back to the last checkpoint');
+    if (c === 'KeyR' && !e.repeat && drive.phase === 'race') drive.ask = true;
     if (c === 'Enter' && !e.repeat) restartRace();
     drive.keys.add(c);
   } else drive.keys.delete(c);
@@ -7481,6 +7657,7 @@ function toggleHelp(on) {
 // ------------------------------------------------------------------ status panel
 function fmt(v, d = 2) { return Number.isFinite(v) ? v.toFixed(d) : '–'; }
 function updatePanel() {
+  refreshTowerFit();
   const pill = $('pill').querySelector('i'), pt = $('pillText'), px = $('pillExtra');
   if (!stats || P.length < 4) {
     pill.style.background = colors.muted; pt.textContent = mode === 'draw' ? 'Draw a loop' : '—'; px.textContent = '';
@@ -7815,9 +7992,11 @@ $('bOpenL2').addEventListener('click', () => $('fLayout').click());
 $('pill').addEventListener('click', focusProblem);
 // sidebar tabs (the last one you used is remembered in this browser)
 function showTab(name) {
+  tabNow = name;
   for (const b of document.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
   for (const s of document.querySelectorAll('aside section[data-tab]')) s.classList.toggle('show', s.dataset.tab === name);
   try { localStorage.setItem(STORE + '.tab', name); } catch (e) { /* no storage */ }
+  if (name === 'export') refreshTowerFit(true);
 }
 for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 { let tab = 'edit'; try { tab = localStorage.getItem(STORE + '.tab') || 'edit'; } catch (e) { /* no storage */ } showTab(['edit', 'rules', 'export'].includes(tab) ? tab : 'edit'); }
@@ -7887,13 +8066,8 @@ stage.addEventListener('drop', e => {
 
 // ------------------------------------------------------------------ Blender export
 function blenderScript() {
-  evaluate(); crossings = findCrossings(); computeHeights();
-  // raced the other way: the same cyclic curve with its points listed backwards runs the other way round
-  const order = P.map((_, i) => i); if (raceRev) order.reverse();
-  const pts = order.map(i => `    (${P[i].x.toFixed(4)}, ${P[i].y.toFixed(4)}, ${zc[i].toFixed(4)}, ${(effW(i) / rules.width).toFixed(4)}),`).join('\n');
-  const j0 = startSample(), hd0 = Math.atan2(buf.D1[2 * j0 + 1], buf.D1[2 * j0]) * 180 / Math.PI;
-  const hd = raceRev ? (hd0 > 0 ? hd0 - 180 : hd0 + 180) : hd0, pitch = raceDir() * Math.atan(slopeAt(j0)) * 180 / Math.PI;
-  const startLine = `(${buf.S[2 * j0].toFixed(4)}, ${buf.S[2 * j0 + 1].toFixed(4)}, ${buf.z[j0].toFixed(4)}, ${hd.toFixed(2)}, ${pitch.toFixed(2)})`;
+  const ex = towerExport();
+  const pts = ex.pts.map(q => `    (${q.join(', ')}),`).join('\n'), startLine = `(${ex.start.join(', ')})`;
   const pyStr = v => JSON.stringify(String(v)).split('').map(ch => ch.charCodeAt(0) > 126 ? '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0') : ch).join('');
   return `# Road Solver export - paste into Blender's Text Editor and press Run.
 # Cyclic NURBS path (order 4) through the solved control points, placed at the 3D cursor.
@@ -8083,6 +8257,19 @@ $('bSave').addEventListener('click', () => {
   if (P.length < 4) { toast('Draw a track first'); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([blenderScript()], { type: 'text/x-python' }));
   a.download = 'solved_track.py'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+// Drift Tower track file: defaults are the next free key and track number
+$('tdKey').value = `V${TOWER_TRACKS.length + 1}`; $('tdNo').value = DT.flat + 1 + TOWER_TRACKS.length; $('tdName').value = `VERTICAL ${TOWER_TRACKS.length + 1}`;
+for (const id of ['tdKey', 'tdNo', 'tdName', 'tdTheme']) { $(id).addEventListener('input', () => refreshTowerFit(true)); $(id).addEventListener('change', () => refreshTowerFit(true)); }
+$('bTower').addEventListener('click', async () => {
+  if (P.length < 4) { toast('Draw a track first'); return; }
+  let spec; try { spec = await towerSpec(); } catch (e) { toast(e.message); return; }
+  const text = JSON.stringify(spec, null, 1).replace(/[^\n -~]/g, c => '\\' + 'u' + c.charCodeAt(0).toString(16).padStart(4, '0'));   // plain ASCII
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text + '\n'], { type: 'application/json' }));
+  a.download = spec.key + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const fit = towerFit(spec.key, spec.no, towerRoom(towerPath()).inner);
+  toast(fit.fits ? `Saved ${spec.key}.json: track ${spec.no}, ${spec.name}` : `Saved ${spec.key}.json, but its 8 rooms don't fit above the ceiling`);
 });
 
 // ------------------------------------------------------------------ layouts: files, share links / codes
@@ -8539,15 +8726,19 @@ window.__roadSolver = { get P() { return P; }, get stats() { return stats; }, ge
   carModels: async () => { await loadCarModels(); return Object.fromEntries(Object.entries(carModels).map(([k, m]) => [k, { tris: m.nT, pos: Array.from(m.pos), nrm: Array.from(m.nrm), col: Array.from(m.col) }])); },
   drive: { start: headless => startDrive(headless), stop: stopDrive, restart: restartRace, prefs: drivePrefs, settings: DRIVE,
     tick: (n = 1, inp) => { const i = inp || driveInput(); for (let k = 0; k < n && drive.on; k++) driveTick(i); return drive.st; },
-    place: (sv, speed = 0, side = 0) => { const fr = roadFrame(sv); fr.p = fr.p.map((v, i) => v + fr.l[i] * side); placeCar(fr, speed); },
+    place: (sv, speed = 0, side = 0) => { const fr = roadFrame(sv); placeCar(fr.p.map((v, i) => v + fr.l[i] * side + fr.n[i] * DT.carZ), fr.f, fr.n, speed); },
     frame: sv => { evaluate(); return roadFrame(sv); }, get halfWidth() { return buf.hwR[drive.j]; },
     get state() { return { phase: drive.phase, st: drive.st, j: drive.j, last: drive.last, next: drive.next, ncp: drive.cps.length, lap: drive.lap, lapT: drive.lapT,
       lastLap: drive.lastLap, best: drive.best, resets: drive.resets, msg: drive.msg, tris: drive.tris, floor: drive.floor, eye: drive.eye.slice(), at: drive.at.slice() }; },
-    set input(v) { drive.input = v; }, wallTouch: () => wallTouch(drive.st), wallTouchDebug: () => wallTouch(drive.st, []),
+    set input(v) { drive.input = v; }, ask: () => { drive.ask = true; }, setCp: k => { drive.last = k; drive.next = (k + 1) % drive.cps.length; },
+    judge: (p, ground = false) => { drive.ruleT += DT.every; towerRules({ p, ground }); return { last: drive.last, next: drive.next, lap: drive.lap, resets: drive.resets, msg: drive.msg }; },
+    reset: why => towerReset(why), rearm: () => { drive.resT = -1e9; drive.upAt = -1; drive.ask = false; }, get room() { return drive.room; }, get push() { return drive.push; }, get ruleT() { return drive.ruleT; },
     setVel: v => { const st = drive.st, ph = a => [a[0], -a[1], a[2]];
       rs.m.HEAPF32.set([st.p[0] * 100, -st.p[1] * 100, st.p[2] * 100, v[0] * 100, -v[1] * 100, v[2] * 100, 0, 0, 0, ...ph(st.f), ...ph(st.r), ...ph(st.u), 100], rs.fin >> 2);
       rs.m._rs_car_set(drive.car, rs.fin); drive.st = readCar(); }, mesh: () => { analyse(); const m = driveMesh(); return { V: Array.from(m.V), T: Array.from(m.T) }; },
-    cps: () => drive.cps.map(c => ({ p: c.p.slice(), f: c.f.slice() })), get length() { return buf.s[buf.M]; } },
+    cps: () => drive.cps.map(c => ({ i: c.i, p: c.p.slice(), F: c.F.slice(), U: c.U.slice(), yaw: c.yaw, pitch: c.pitch, hw: c.hw, hwm: c.hwm })), get length() { return buf.s[buf.M]; } },
+  tower: { exp: towerExport, path: () => towerPath(towerExport()), checkpoints: towerCheckpoints, room: towerRoom, fit: towerFit, spec: towerSpec, inputs: towerInputs,
+    panel: () => { tabNow = 'export'; refreshTowerFit(true); return $('tdFit').innerHTML; }, tracks: TOWER_TRACKS, DT },
   solve: (n = 500) => { const t0 = performance.now(); let r = { maxd: 0 }, i = 0; for (; i < n; i++) { r = step(); if (r.maxd <= 1e-4) break; } analyse(); needsRender = true; return { steps: i, ms: performance.now() - t0, lastMove: r.maxd, stats }; } };
 requestAnimationFrame(frame);
 })();
