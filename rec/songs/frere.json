@@ -1,0 +1,15 @@
+{
+  "title": "Frère Jacques (Are You Sleeping?)",
+  "time": "4/4",
+  "bpm": 104,
+  "swing": false,
+  "credit": "Traditional round, in G.",
+  "notes": [
+    "[Are you sleeping] G4:1 A4:1 B4:1 G4:1 | G4:1 A4:1 B4:1 G4:1 | B4:1 C5:1 D5:2 | B4:1 C5:1 D5:2 |",
+    "[Morning bells] D5:1/2 E5:1/2 D5:1/2 C5:1/2 B4:1 G4:1 | D5:1/2 E5:1/2 D5:1/2 C5:1/2 B4:1 G4:1 |",
+    "[Ding dang dong] G4:1 D4:1 G4:2 | G4:1 D4:1 G4:2"
+  ],
+  "chords": [
+    "G:4 | G:4 | G:4 | G:4 | G:4 | G:4 | G:1 D:1 G:2 | G:1 D:1 G:2"
+  ]
+}

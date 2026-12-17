@@ -1,0 +1,16 @@
+{
+  "title": "Mary Had a Little Lamb",
+  "time": "4/4",
+  "bpm": 108,
+  "swing": false,
+  "credit": "Traditional. Uses only G, A, B and high D.",
+  "notes": [
+    "[Tune] B4:1 A4:1 G4:1 A4:1 | B4:1 B4:1 B4:2 | A4:1 A4:1 A4:2 | B4:1 D5:1 D5:2 |",
+    "B4:1 A4:1 G4:1 A4:1 | B4:1 B4:1 B4:1 B4:1 | A4:1 A4:1 B4:1 A4:1 | G4:4 |",
+    "[Again] B4:1 A4:1 G4:1 A4:1 | B4:1 B4:1 B4:2 | A4:1 A4:1 A4:2 | B4:1 D5:1 D5:2 |",
+    "B4:1 A4:1 G4:1 A4:1 | B4:1 B4:1 B4:1 B4:1 | A4:1 A4:1 B4:1 A4:1 | G4:4 |"
+  ],
+  "chords": [
+    "G:4 | G:4 | D:4 | G:4 | G:4 | G:4 | D:4 | G:4 | G:4 | G:4 | D:4 | G:4 | G:4 | G:4 | D:4 | G:4"
+  ]
+}

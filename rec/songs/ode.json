@@ -1,0 +1,16 @@
+{
+  "title": "Ode to Joy",
+  "time": "4/4",
+  "bpm": 100,
+  "swing": false,
+  "credit": "Melody from Beethoven’s Ninth Symphony, in G.",
+  "notes": [
+    "[Tune] B4:1 B4:1 C5:1 D5:1 | D5:1 C5:1 B4:1 A4:1 | G4:1 G4:1 A4:1 B4:1 | B4:3/2 A4:1/2 A4:2 |",
+    "[Answer] B4:1 B4:1 C5:1 D5:1 | D5:1 C5:1 B4:1 A4:1 | G4:1 G4:1 A4:1 B4:1 | A4:3/2 G4:1/2 G4:2 |",
+    "[Middle] A4:1 A4:1 B4:1 G4:1 | A4:1 B4:1/2 C5:1/2 B4:1 G4:1 | A4:1 B4:1/2 C5:1/2 B4:1 A4:1 | G4:1 A4:1 D4:2 |",
+    "[Last line] B4:1 B4:1 C5:1 D5:1 | D5:1 C5:1 B4:1 A4:1 | G4:1 G4:1 A4:1 B4:1 | A4:3/2 G4:1/2 G4:2"
+  ],
+  "chords": [
+    "G:4 | D7:4 | G:4 | G:2 D:2 | G:4 | D7:4 | G:4 | D:2 G:2 | D:2 G:2 | D:2 G:2 | D:2 G:1 D:1 | G:2 D:2 | G:4 | D7:4 | G:4 | D:2 G:2"
+  ]
+}

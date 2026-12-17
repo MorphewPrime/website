@@ -1,0 +1,17 @@
+{
+  "title": "We Wish You a Merry Christmas",
+  "time": "3/4",
+  "bpm": 120,
+  "swing": false,
+  "credit": "Traditional carol, in G, three beats to a bar.",
+  "notes": [
+    "[We wish you] R:2 D4:1 |",
+    "G4:1 G4:1/2 A4:1/2 G4:1/2 F#4:1/2 | E4:1 E4:1 E4:1 | A4:1 A4:1/2 B4:1/2 A4:1/2 G4:1/2 | F#4:1 D4:1 D4:1 |",
+    "B4:1 B4:1/2 C5:1/2 B4:1/2 A4:1/2 | G4:1 E4:1 D4:1/2 D4:1/2 | E4:1 A4:1 F#4:1 | G4:2 D4:1 |",
+    "[Again] G4:1 G4:1/2 A4:1/2 G4:1/2 F#4:1/2 | E4:1 E4:1 E4:1 | A4:1 A4:1/2 B4:1/2 A4:1/2 G4:1/2 | F#4:1 D4:1 D4:1 |",
+    "B4:1 B4:1/2 C5:1/2 B4:1/2 A4:1/2 | G4:1 E4:1 D4:1/2 D4:1/2 | E4:1 A4:1 F#4:1 | G4:3"
+  ],
+  "chords": [
+    "R:3 | G:3 | C:3 | A7:3 | D:3 | B7:3 | Em:3 | C:1 D7:2 | G:3 | G:3 | C:3 | A7:3 | D:3 | B7:3 | Em:3 | C:1 D7:2 | G:3"
+  ]
+}

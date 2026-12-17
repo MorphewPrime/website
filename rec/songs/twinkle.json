@@ -1,0 +1,15 @@
+{
+  "title": "Twinkle, Twinkle, Little Star",
+  "time": "4/4",
+  "bpm": 100,
+  "swing": false,
+  "credit": "Traditional, in G.",
+  "notes": [
+    "[Twinkle] G4:1 G4:1 D5:1 D5:1 | E5:1 E5:1 D5:2 | C5:1 C5:1 B4:1 B4:1 | A4:1 A4:1 G4:2 |",
+    "[Up above] D5:1 D5:1 C5:1 C5:1 | B4:1 B4:1 A4:2 | D5:1 D5:1 C5:1 C5:1 | B4:1 B4:1 A4:2 |",
+    "[Twinkle again] G4:1 G4:1 D5:1 D5:1 | E5:1 E5:1 D5:2 | C5:1 C5:1 B4:1 B4:1 | A4:1 A4:1 G4:2"
+  ],
+  "chords": [
+    "G:4 | C:2 G:2 | C:2 G:2 | D:2 G:2 | G:2 C:2 | G:2 D:2 | G:2 C:2 | G:2 D:2 | G:4 | C:2 G:2 | C:2 G:2 | D:2 G:2"
+  ]
+}
