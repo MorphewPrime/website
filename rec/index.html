@@ -333,8 +333,11 @@ function compile(s){
   lanes.reverse();
   const baseOf={};for(const n of P.notes)baseOf[n.m]=n.base;
   for(const m of lanes)if(!baseOf[m]){const pc=m%12;baseOf[m]=Object.keys(PCN).find(k=>PCN[k]===pc)}
-  const label={},seen={};
-  for(const m of [...lanes].reverse()){const k=baseOf[m];seen[k]=(seen[k]||0);label[m]=k+"'".repeat(seen[k]);seen[k]++}
+  // a ' for each octave above the lowest lane with the same letter, so F♯ and a high F read F♯ and F'
+  const natOf={};for(const n of P.notes)natOf[n.m]=n.nat;
+  const oct=m=>Math.floor((natOf[m]??m)/12),low={},label={};
+  for(const m of lanes){const L=baseOf[m][0];low[L]=Math.min(low[L]??99,oct(m))}
+  for(const m of lanes)label[m]=baseOf[m]+"'".repeat(oct(m)-low[baseOf[m][0]]);
   const laneIdx={};lanes.forEach((m,i)=>laneIdx[m]=i);
   let secs=P.secs.filter((x,i,a)=>!a.slice(i+1).some(y=>Math.abs(y.b-x.b)<1e-6));
   if(!secs.length||secs[0].b>0)secs.unshift({b:0,name:secs.length?'Start':'Whole song'});
