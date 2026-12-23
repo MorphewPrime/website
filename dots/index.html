@@ -2960,7 +2960,7 @@ uMDdlEEN3IT6lKTvSfwFmlmAJPwWJ76pW//4KtnTCbctFkY+e2yxzAwxoXZGpDHTwFwMqrxF/GxIqOsh
   const HL = new Float32Array(16);
   function headlights() {
     HL.fill(0);
-    if (!play.on || !play.st || viewZ() !== finishZ()) return HL;
+    if (!play.on || !play.st || (viewZ() !== 0 && viewZ() !== finishZ())) return HL;
     const st = play.st, a = BEAM.pitch * Math.PI / 180, r = cross(st.f, st.u);
     const o = add(st.p, add(mul(st.f, BEAM.fwd / 100), mul(st.u, BEAM.up / 100)));
     HL.set([...o, 1, ...add(mul(st.f, Math.cos(a)), mul(st.u, -Math.sin(a))), 0, ...r, 0, ...add(mul(st.u, Math.cos(a)), mul(st.f, Math.sin(a))), 0]);
